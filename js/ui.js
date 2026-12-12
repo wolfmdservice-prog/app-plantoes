@@ -17,6 +17,7 @@ export const ICONES = {
   fechar: sv('<path d="M6 6l12 12M18 6L6 18"/>', 18, ' style="stroke-width:2px"'),
   lixo: sv('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', 18),
   copiar: sv('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>', 18),
+  download: sv('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', 18),
   repetir: sv('<path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/>', 12, ' style="stroke-width:2px"'),
   mapa: sv('<path d="M12 21s-7-6.3-7-12a7 7 0 0 1 14 0c0 5.7-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>', 16),
   editar: sv('<path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/>', 18),
@@ -127,4 +128,23 @@ export function aviso(texto, acao) {
   if (acao) el.querySelector('button').addEventListener('click', () => { el.remove(); acao.fazer(); });
   document.body.appendChild(el);
   timerToast = setTimeout(() => el.remove(), acao ? 6000 : 3200);
+}
+
+// ---------- Baixar arquivo ----------
+
+export function baixarArquivo(nome, texto, tipo = 'text/plain;charset=utf-8') {
+  try {
+    const blob = new Blob([texto], { type: tipo });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nome;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    return true;
+  } catch (e) {
+    return false;
+  }
 }

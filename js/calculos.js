@@ -177,3 +177,46 @@ export function conflitos(state, p, ajustes) {
     return f === faixa || f === '24h' || faixa === '24h';
   });
 }
+
+// Total de um ano ('AAAA') por serviço, para o imposto de renda.
+// produzido: plantões trabalhados no ano. recebido: lotes marcados como recebidos com data
+// de recebimento no ano (usa o valor que caiu na conta, quando registrado). aReceber: lotes
+// ainda não recebidos com data prevista no ano.
+export function totalAno(state, ano, hojeStr, modo = 'bruto') {
+  const servs = mapaServicos(state);
+  const anoStr = String(ano);
+  const porServico = new Map();
+  const linha = (id) => {
+    if (!porServico.has(id)) porServico.set(id, { servicoId: id, plantoes: 0, horas: 0, produzido: 0, recebido: 0, aReceber: 0 });
+    return porServico.get(id);
+  };
+  for (const p of state.plantoes) {
+    if (!contaNoTotal(p) || !p.data.startsWith(anoStr)) continue;
+    const r = linha(p.servicoId);
+    const s = servs.get(p.servicoId);
+    r.plantoes += 1;
+    r.horas += horasDoPlantao(p);
+    r.produzido += modo === 'liquido' ? liquido(p.valor, s) : Number(p.valor) || 0;
+  }
+  for (const l of lotes(state, hojeStr)) {
+    const v = modo === 'liquido' ? l.liquido : l.bruto;
+    if (l.recebido) {
+      const dataRec = (l.registro && l.registro.dataRecebida) || l.data;
+      if (!dataRec.startsWith(anoStr)) continue;
+      linha(l.servicoId).recebido += l.registro && Number.isFinite(Number(l.registro.valorRecebido)) ? Number(l.registro.valorRecebido) : v;
+    } else if (l.data.startsWith(anoStr)) {
+      const falta = v - (modo === 'liquido' ? l.pagoLiquido : l.pagoBruto);
+      const r = linha(l.servicoId);
+      r.aReceber += falta;
+      if (l.parcial) r.recebido += v - falta;
+    }
+  }
+  const linhas = [...porServico.values()].map((r) => ({
+    ...r, horas: arred(r.horas), produzido: arred(r.produzido), recebido: arred(r.recebido), aReceber: arred(r.aReceber),
+  })).sort((a, b) => b.produzido + b.recebido - (a.produzido + a.recebido));
+  const soma = (c) => arred(linhas.reduce((t, r) => t + r[c], 0));
+  return {
+    ano: Number(ano), linhas,
+    total: { plantoes: linhas.reduce((t, r) => t + r.plantoes, 0), horas: soma('horas'), produzido: soma('produzido'), recebido: soma('recebido'), aReceber: soma('aReceber') },
+  };
+}

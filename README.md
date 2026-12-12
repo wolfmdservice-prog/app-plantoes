@@ -8,11 +8,11 @@ Esta é a versão 1, para a web (PWA instalável no celular). A ideia é depois 
 
 - Calendário: resumo do mês (a receber, recebido, vencido, previsto, produzido, plantões e horas), grade com faixas DIA/NOITE, bolinhas por serviço, `$` nos dias de pagamento, feriados sublinhados, legenda que liga e desliga serviços. Deslize para trocar de mês. Segure uma faixa para lançar um plantão rápido com o último serviço usado.
 - Dia: plantões do dia separados em DIA e NOITE, com horário, valor, data de pagamento e status.
-- Plantão: novo e edição. Serviço, período (dia, noite, 24 h, personalizado), valor sugerido editável, data de pagamento calculada, status, aviso de conflito, duplicar, excluir e Repetir (plantão fixo semanal, por ciclo como 12x36, ou mensal). Mudanças em plantão fixo perguntam: só este, este e os próximos, ou todos.
-- Recebimentos: total bruto ou líquido do mês, pagamentos agrupados por serviço e data, "Marcar recebido" (com o valor real que caiu), pendências vencidas, produzido por serviço e projeção de 6 meses.
+- Plantão: novo e edição. Serviço, período (dia, noite, 24 h, personalizado), valor sugerido editável, data de pagamento calculada, status, aviso de conflito, duplicar, excluir e Repetir (plantão fixo semanal, por ciclo como 12x36, ou mensal). Mudanças em plantão fixo perguntam: só este, este e os próximos, ou todos. Mudar a data de um plantão fixo move só aquela ocorrência (o dia mostra "movido de").
+- Recebimentos: total bruto ou líquido do mês, pagamentos agrupados por serviço e data, "Marcar recebido" (com o valor real que caiu), pendências vencidas, produzido por serviço, projeção de 6 meses, total do ano por serviço (produzido, recebido e a receber, para o imposto de renda) e relatório do mês em planilha (.csv).
 - Serviços: lista, plantões fixos (pausar, retomar, encerrar) e arquivados.
 - Serviço: nome, sigla, cor, local, tipo de pagamento, valores, desconto, regra de pagamento e ajuste de dia útil. Ao mudar a regra, oferece recalcular os plantões ainda não pagos.
-- Ajustes: horários padrão, primeiro dia da semana, backup (exportar e importar JSON), feriados municipais, apagar dados.
+- Ajustes: horários padrão, primeiro dia da semana, backup (exportar e importar JSON), exportar plantões para o Google Agenda (.ics), feriados municipais, apagar dados.
 
 ## Regras de pagamento
 
@@ -45,7 +45,7 @@ npm test             # testes (Node 20 ou mais novo)
 ```
 index.html, manifest.webmanifest, sw.js
 css/app.css
-js/util.js, feriados.js, regras.js, recorrencia.js, calculos.js, store.js
+js/util.js, feriados.js, regras.js, recorrencia.js, calculos.js, store.js, exportar.js
 js/ui.js, app.js
 js/views/  calendario, dia, plantao, recebimentos, servicos, servico, ajustes, inicio
 tests/

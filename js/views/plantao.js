@@ -37,7 +37,7 @@ function iniciar(ctx) {
     const base = recPadrao(p.data);
     const recForm = rec ? { ...base, ...Object.fromEntries(CAMPOS_REC.map((c) => [c, rec[c]])), dataInicio: rec.dataInicio, dataFim: rec.dataFim || '' } : base;
     f = {
-      chave, id: p.id, servicoId: p.servicoId, data: p.data, periodo: p.periodo, inicio: p.inicio, fim: p.fim,
+      chave, id: p.id, servicoId: p.servicoId, data: p.data, dataOriginal: p.data, dataSerie: p.dataOrigem || p.data, periodo: p.periodo, inicio: p.inicio, fim: p.fim,
       valorManual: !!p.valorManual, valorTxt: valorEditavel(p.valor), status: p.status, trocadoCom: p.trocadoCom || '',
       observacao: p.observacao || '', recorrenciaId: rec ? rec.id : null, repetir: !!rec, rec: recForm,
       recOriginal: rec ? JSON.stringify(Object.fromEntries(CAMPOS_REC.map((c) => [c, recForm[c]]))) : null,
@@ -154,6 +154,7 @@ export function render(ctx) {
           <input id="f-data" class="entrada mono" type="date" value="${esc(f.data)}" data-campo="data" required>
         </div>
         <span class="peq sec mono">${SEMANA_CURTA[dw]} · ${pad2(d)} ${MESES_CURTOS[m - 1]} ${y}</span>
+        ${f.recorrenciaId ? `<span class="peq sec">${f.data !== f.dataSerie ? `Movido do dia ${esc(dataBR(f.dataSerie).slice(0, 5))} da série. ` : ''}Mudar a data move só este plantão; a série continua igual.</span>` : ''}
       </div>
 
       <div class="campo"><span class="rotulo">SERVIÇO</span>
@@ -379,6 +380,17 @@ async function salvar() {
 
   // Edição de plantão fixo: perguntar o alcance.
   const mudouPadrao = JSON.stringify(pickRec(f.rec)) !== f.recOriginal;
+  if (f.data !== f.dataOriginal) {
+    if (mudouPadrao) return aviso('Mude a data ou a repetição, uma de cada vez.');
+    const ok = await confirmar('MOVER PLANTÃO FIXO', `Só este plantão vai de ${dataBR(f.dataOriginal)} para ${dataBR(f.data)}. Os outros da série continuam iguais.`, 'Mover só este');
+    if (!ok) return;
+    const id = f.id;
+    store.mudar((s) => editarSerie(s, id, { ...dados, inicio: dados.inicio || f.inicio, fim: dados.fim || f.fim }, null, 'este', hoje()));
+    f = null;
+    aviso(`Plantão movido para ${dataBR(dados.data)}.`);
+    location.hash = voltarPara;
+    return;
+  }
   const opcoes = [];
   if (!mudouPadrao) opcoes.push({ valor: 'este', texto: 'Só este plantão' });
   opcoes.push({ valor: 'proximos', texto: 'Este e os próximos' });

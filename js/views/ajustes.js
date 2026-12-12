@@ -3,7 +3,8 @@
 import { store, exportar, validarBackup, estadoVazio, dadosExemplo, gerarOcorrencias } from '../store.js';
 import { feriadosNacionais } from '../feriados.js';
 import { esc, dataBR, hoje, difDias, SEMANA } from '../util.js';
-import { ICONES, CIRCUITO, cabecalhoSecao, barraInferior, dialogo, confirmar, aviso } from '../ui.js';
+import { ICONES, CIRCUITO, cabecalhoSecao, barraInferior, dialogo, confirmar, aviso, baixarArquivo } from '../ui.js';
+import { gerarICS } from '../exportar.js';
 
 function diasDesdeBackup(st) {
   if (!st.ajustes.ultimoBackup) return null;
@@ -56,6 +57,12 @@ export function render(ctx) {
       </section>
 
       <section class="secao">
+        ${cabecalhoSecao('GOOGLE AGENDA')}
+        <button type="button" class="btn sec2" data-acao="agenda">${ICONES.download} EXPORTAR PLANTÕES (.ICS)</button>
+        <span class="peq sec">Gera um arquivo com seus plantões (sem cancelados e trocados) para importar no Google Agenda.</span>
+      </section>
+
+      <section class="secao">
         ${cabecalhoSecao('FERIADOS', String(ano))}
         <span class="peq sec">Os nacionais já estão no calendário. Adicione os da sua cidade para o ajuste de dia útil e o adicional de feriado.</span>
         ${extras.map((x) => `<div class="cartao" style="flex-direction:row;align-items:center;justify-content:space-between;padding:6px 6px 6px 14px">
@@ -101,6 +108,7 @@ export function ligar(raiz) {
       case 'exportar': return exportarBackup();
       case 'importar': return importarBackup();
       case 'feriado': return novoFeriado();
+      case 'agenda': return exportarAgenda();
       case 'zerar': {
         const ok = await confirmar('COMEÇAR DO ZERO', 'Apaga os dados de exemplo e deixa o app vazio para você cadastrar seus serviços.', 'Começar do zero', true);
         if (!ok) return;
@@ -125,21 +133,7 @@ export function ligar(raiz) {
 async function exportarBackup() {
   const txt = exportar(store.state);
   const nome = `plantoes-backup-${hoje()}.json`;
-  let baixou = false;
-  try {
-    const blob = new Blob([txt], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = nome;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-    baixou = true;
-  } catch (e) {
-    baixou = false;
-  }
+  const baixou = baixarArquivo(nome, txt, 'application/json');
   const r = await dialogo({
     titulo: 'BACKUP',
     texto: baixou
@@ -207,6 +201,26 @@ async function novoFeriado() {
     st.feriadosExtras = [...st.feriadosExtras, ...lista.filter((x) => !existentes.has(x.data))];
   });
   aviso('Feriado adicionado. Datas de pagamento novas já consideram ele.');
+}
+
+async function exportarAgenda() {
+  const escolha = await dialogo({
+    titulo: 'EXPORTAR PARA A AGENDA',
+    texto: 'Quais plantões entram no arquivo?',
+    opcoes: [{ valor: 'futuros', texto: 'De hoje em diante' }, { valor: 'todos', texto: 'Todos, inclusive os passados', estilo: 'sec2' }],
+  });
+  if (!escolha) return;
+  const { texto, quantidade } = gerarICS(store.state, escolha === 'futuros' ? { desde: hoje() } : {});
+  if (!quantidade) return aviso('Nenhum plantão para exportar.');
+  const nome = `plantoes-${hoje()}.ics`;
+  const ok = baixarArquivo(nome, texto, 'text/calendar;charset=utf-8');
+  await dialogo({
+    titulo: ok ? 'ARQUIVO PRONTO' : 'NÃO CONSEGUI BAIXAR',
+    texto: ok
+      ? `${quantidade} ${quantidade === 1 ? 'plantão' : 'plantões'} em ${nome}. O app do Google Agenda no celular não importa arquivos: abra calendar.google.com no computador, vá em Configurações › Importar e exportar e escolha o arquivo. Dica: crie antes uma agenda chamada Plantões e importe nela; se lançar de novo, dá para apagar essa agenda e importar outra vez sem misturar.`
+      : 'Este navegador não deixou baixar o arquivo. Tente pelo app instalado ou por outro navegador.',
+    opcoes: [{ valor: 'ok', texto: 'Entendi' }],
+  });
 }
 
 export { dadosExemplo };

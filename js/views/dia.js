@@ -37,6 +37,7 @@ export function cartaoPlantao(p, s, ctx, comData = false) {
       <span class="mono">${esc(p.inicio)} – ${esc(p.fim)}</span>
       <span>${horas(h)}${pers ? ' · horário personalizado' : p.periodo === '24h' ? ' · 24 horas' : ''}</span>
       ${s && s.cidade ? `<span>${esc(s.cidade)}</span>` : ''}
+      ${p.recorrenciaId && p.dataOrigem && p.dataOrigem !== p.data ? `<span>movido de ${esc(dataBR(p.dataOrigem).slice(0, 5))}</span>` : ''}
       ${p.status === 'trocado' && p.trocadoCom ? `<span>trocado com ${esc(p.trocadoCom)}</span>` : ''}
     </div>
     <div class="l3"><span><span style="color:var(--verde);font-weight:700">$</span> PAGAMENTO <span style="color:${vencido ? 'var(--alerta)' : 'var(--texto)'}">${esc(dataBR(p.dataPagamento))}</span></span>

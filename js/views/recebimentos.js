@@ -1,9 +1,10 @@
 // Recebimentos: total do mês, pagamentos por data, pendências, produzido e projeção.
 
 import { store, marcarRecebido, desmarcarRecebido } from '../store.js';
-import { resumoMes, pendencias, projecao, mapaServicos } from '../calculos.js';
+import { resumoMes, pendencias, projecao, mapaServicos, totalAno } from '../calculos.js';
+import { relatorioMesCSV } from '../exportar.js';
 import { parseData, somaMesChave, MESES, MESES_CURTOS, dataBR, reais, reaisCurto, esc, pad2, lerValor, valorEditavel, hoje } from '../util.js';
-import { ICONES, CIRCUITO, cabecalhoSecao, bolinha, barraInferior, dialogo, aviso } from '../ui.js';
+import { ICONES, CIRCUITO, cabecalhoSecao, bolinha, barraInferior, dialogo, aviso, baixarArquivo } from '../ui.js';
 import { blocoResumo } from './calendario.js';
 
 function mesDaRota(ctx) {
@@ -75,6 +76,17 @@ export function render(ctx) {
   }).join('');
   const rotulos = proj.map((p) => `<span>${MESES_CURTOS[Number(p.chave.slice(5)) - 1]}</span>`).join('');
 
+  const ta = totalAno(st, y, ctx.hoje, modo);
+  const num = (v) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+  const tabelaAno = ta.linhas.length ? `<div class="tabela ano" role="table" aria-label="Total do ano por serviço">
+      <div class="tr" role="row"><span role="columnheader">SERVIÇO</span><span class="n" role="columnheader">PLANT.</span><span class="n" role="columnheader">PRODUZ.</span><span class="n" role="columnheader">RECEB.</span><span class="n" role="columnheader">A REC.</span></div>
+      ${ta.linhas.map((x) => {
+        const s = servs.get(x.servicoId) || {};
+        return `<div class="tr" role="row"><span class="nome" role="cell">${bolinha(s.cor || '#8FB8A5')}${esc(s.sigla || '?')}</span><span class="n" role="cell">${x.plantoes}</span><span class="n" role="cell">${num(x.produzido)}</span><span class="n" role="cell">${num(x.recebido)}</span><span class="n" role="cell">${num(x.aReceber)}</span></div>`;
+      }).join('')}
+      <div class="tr tot" role="row"><span role="cell">TOTAL</span><span class="n" role="cell">${ta.total.plantoes}</span><span class="n" role="cell">${num(ta.total.produzido)}</span><span class="n" role="cell">${num(ta.total.recebido)}</span><span class="n" role="cell">${num(ta.total.aReceber)}</span></div>
+    </div>` : `<div class="vazio" style="cursor:default">Nenhum plantão em ${y}.</div>`;
+
   return `<div class="app">
     ${CIRCUITO}
     <header class="topo">
@@ -108,6 +120,16 @@ export function render(ctx) {
         <div class="meses-rot" aria-hidden="true">${rotulos}</div>
         <span class="peq sec">Barras listradas: só plantões já lançados e fixos. O valor cresce conforme você adiciona plantões.</span>
       </section>
+      <section class="secao">
+        ${cabecalhoSecao(`TOTAL DE ${y} POR SERVIÇO`)}
+        ${tabelaAno}
+        <span class="peq sec">Valores em reais${modo === 'liquido' ? ', líquidos' : ', brutos'}. Produzido: plantões trabalhados em ${y}. Recebido: pagamentos marcados como recebidos em ${y}, pelo valor que caiu na conta. A receber: pagamentos previstos para ${y} ainda não marcados. Para o imposto de renda, confira com os informes de rendimentos de cada serviço.</span>
+      </section>
+      <section class="secao">
+        ${cabecalhoSecao('RELATÓRIO')}
+        <button type="button" class="btn sec2" data-acao="relatorio">${ICONES.download || ''} BAIXAR RELATÓRIO DE ${MESES[m - 1].toUpperCase()} (PLANILHA)</button>
+        <span class="peq sec">Arquivo .csv que abre no Excel e no Google Planilhas: cada plantão do mês, o produzido por serviço e os pagamentos do mês.</span>
+      </section>
     </div>
     ${barraInferior('recebimentos', `#novo-${ctx.hoje}`)}
   </div>`;
@@ -123,6 +145,12 @@ export function ligar(raiz, ctx) {
       return;
     }
     if (b.dataset.receber) return receber(b.dataset.receber);
+    if (b.dataset.acao === 'relatorio') {
+      const chave = mesDaRota(ctx);
+      const ok = baixarArquivo(`plantoes-relatorio-${chave}.csv`, relatorioMesCSV(store.state, chave, hoje()), 'text/csv;charset=utf-8');
+      aviso(ok ? 'Relatório baixado. Procure nos downloads.' : 'Não consegui baixar o arquivo neste navegador.');
+      return;
+    }
     if (b.dataset.desfazer) {
       const id = b.dataset.desfazer;
       store.mudar((st) => desmarcarRecebido(st, id, hoje()));

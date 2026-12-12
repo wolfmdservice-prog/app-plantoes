@@ -1,6 +1,6 @@
 // Lista de serviços (hospitais), plantões fixos e serviços arquivados.
 
-import { store, pausarRecorrencia, retomarRecorrencia, encerrarRecorrencia } from '../store.js';
+import { store, pausarRecorrencia, retomarRecorrencia, encerrarRecorrencia, nomeTipoPagamento } from '../store.js';
 import { descreverRegra } from '../regras.js';
 import { descreverRecorrencia, descreverTermino } from '../recorrencia.js';
 import { PERIODOS, mapaServicos } from '../calculos.js';
@@ -13,7 +13,7 @@ function cartaoServico(s) {
   const v = s.valores || {};
   return `<a class="cartao lateral" href="#servico-${esc(s.id)}" style="border-left-color:${esc(s.cor)}">
     <div class="l1">${bolinha(s.cor, 10)}<span class="sig" style="color:${esc(s.cor)}">${esc(s.sigla || '?')}</span><span>${esc(s.nome)}</span>
-      <span class="val sec peq">${esc(s.tipoPagamento || '')}</span></div>
+      <span class="val sec peq">${esc(nomeTipoPagamento(s.tipoPagamento))}</span></div>
     <div class="trio" style="margin-top:2px">
       <div><span class="rotulo">DIA</span><b>${reaisCurto(v.dia)}</b></div>
       <div><span class="rotulo">NOITE</span><b>${reaisCurto(v.noite)}</b></div>

@@ -23,7 +23,16 @@ export const PALETA = [
   { nome: 'Branco', hex: '#E0F2F1' },
 ];
 
-export const TIPOS_PAGAMENTO = ['PJ', 'Cooperativa', 'RPA', 'CLT', 'Outro'];
+export const TIPOS_PAGAMENTO = ['PJ', 'Dividendos', 'Cooperativa', 'RPA', 'CLT', 'Outro'];
+
+// Nome por extenso de cada tipo, para listas, relatórios e o total do ano.
+export const NOME_TIPO_PAGAMENTO = {
+  PJ: 'PJ', Dividendos: 'Dividendos (Sociedade Médica)', Cooperativa: 'Cooperativa', RPA: 'RPA', CLT: 'CLT', Outro: 'Outro',
+};
+
+export function nomeTipoPagamento(t) {
+  return NOME_TIPO_PAGAMENTO[t] || t || '';
+}
 
 export function estadoVazio() {
   return {
@@ -392,7 +401,7 @@ export function dadosExemplo(hojeStr = hoje()) {
     regra: { tipo: 'fechamento', dia: 15, meses: 2, fecha: 25, dias: 30, diaSemana: 5 }, ajuste: 'adiar',
   });
   const prt = salvarServico(st, {
-    nome: 'Vale Verde', sigla: 'VVD', cor: '#FF4FD8', cidade: '', tipoPagamento: 'PJ',
+    nome: 'Vale Verde', sigla: 'VVD', cor: '#FF4FD8', cidade: '', tipoPagamento: 'Dividendos',
     valores: { dia: 1500, noite: 1600, h24: 3000, hora: 125, adicional: 0 },
     regra: { tipo: 'nDias', dia: 10, meses: 2, fecha: 25, dias: 30, diaSemana: 5 }, ajuste: 'adiar',
   });

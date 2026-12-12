@@ -1,6 +1,6 @@
 // Recebimentos: total do mês, pagamentos por data, pendências, produzido e projeção.
 
-import { store, marcarRecebido, desmarcarRecebido } from '../store.js';
+import { store, marcarRecebido, desmarcarRecebido, nomeTipoPagamento } from '../store.js';
 import { resumoMes, pendencias, projecao, mapaServicos, totalAno } from '../calculos.js';
 import { relatorioMesCSV } from '../exportar.js';
 import { parseData, somaMesChave, MESES, MESES_CURTOS, dataBR, reais, reaisCurto, esc, pad2, lerValor, valorEditavel, hoje } from '../util.js';
@@ -123,6 +123,7 @@ export function render(ctx) {
       <section class="secao">
         ${cabecalhoSecao(`TOTAL DE ${y} POR SERVIÇO`)}
         ${tabelaAno}
+        ${ta.porTipo.length > 1 ? `<div class="peq" style="display:flex;flex-direction:column;gap:2px">${ta.porTipo.map((x) => `<span><span class="sec">${esc(nomeTipoPagamento(x.tipo))}:</span> <span class="mono">produzido ${num(x.produzido)} · recebido ${num(x.recebido)} · a receber ${num(x.aReceber)}</span></span>`).join('')}</div>` : ''}
         <span class="peq sec">Valores em reais${modo === 'liquido' ? ', líquidos' : ', brutos'}. Produzido: plantões trabalhados em ${y}. Recebido: pagamentos marcados como recebidos em ${y}, pelo valor que caiu na conta. A receber: pagamentos previstos para ${y} ainda não marcados. Para o imposto de renda, confira com os informes de rendimentos de cada serviço.</span>
       </section>
       <section class="secao">

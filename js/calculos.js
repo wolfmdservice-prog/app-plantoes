@@ -215,8 +215,18 @@ export function totalAno(state, ano, hojeStr, modo = 'bruto') {
     ...r, horas: arred(r.horas), produzido: arred(r.produzido), recebido: arred(r.recebido), aReceber: arred(r.aReceber),
   })).sort((a, b) => b.produzido + b.recebido - (a.produzido + a.recebido));
   const soma = (c) => arred(linhas.reduce((t, r) => t + r[c], 0));
+  // Mesmo total agrupado pelo tipo de pagamento (PJ, Dividendos, Cooperativa...), útil na declaração.
+  const tipos = new Map();
+  for (const r of linhas) {
+    const t = (servs.get(r.servicoId) || {}).tipoPagamento || 'Outro';
+    if (!tipos.has(t)) tipos.set(t, { tipo: t, produzido: 0, recebido: 0, aReceber: 0 });
+    const x = tipos.get(t);
+    x.produzido += r.produzido; x.recebido += r.recebido; x.aReceber += r.aReceber;
+  }
+  const porTipo = [...tipos.values()].map((x) => ({ ...x, produzido: arred(x.produzido), recebido: arred(x.recebido), aReceber: arred(x.aReceber) }))
+    .sort((a, b) => b.recebido + b.produzido - (a.recebido + a.produzido));
   return {
-    ano: Number(ano), linhas,
+    ano: Number(ano), linhas, porTipo,
     total: { plantoes: linhas.reduce((t, r) => t + r.plantoes, 0), horas: soma('horas'), produzido: soma('produzido'), recebido: soma('recebido'), aReceber: soma('aReceber') },
   };
 }

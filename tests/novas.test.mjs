@@ -69,3 +69,19 @@ test('relatório do mês em planilha (.csv)', () => {
   const linhas = csv.split('\r\n').filter((l) => /^\d{2}\/12\/2026;/.test(l));
   assert.ok(linhas.length > 3);
 });
+
+test('tipo de pagamento Dividendos (Sociedade Médica)', async () => {
+  const { TIPOS_PAGAMENTO, nomeTipoPagamento } = await import('../js/store.js');
+  assert.ok(TIPOS_PAGAMENTO.includes('Dividendos'));
+  assert.equal(nomeTipoPagamento('Dividendos'), 'Dividendos (Sociedade Médica)');
+  const { st, s } = base();
+  const soc = salvarServico(st, { nome: 'Sociedade X', sigla: 'SOC', tipoPagamento: 'Dividendos', valores: { dia: 2000, noite: 2000, h24: 4000, hora: 0, adicional: 0 }, regra: { tipo: 'diaFixo', dia: 10 }, ajuste: 'manter' });
+  salvarPlantao(st, { servicoId: s.id, data: '2026-11-05', periodo: 'dia' });
+  salvarPlantao(st, { servicoId: soc.id, data: '2026-11-06', periodo: 'dia' });
+  const t = totalAno(st, 2026, '2026-12-12');
+  const div = t.porTipo.find((x) => x.tipo === 'Dividendos');
+  assert.equal(div.produzido, 2000);
+  assert.equal(t.porTipo.find((x) => x.tipo === 'PJ').produzido, 1000);
+  const csv = relatorioMesCSV(st, '2026-11', '2026-12-12');
+  assert.match(csv, /Sociedade X;SOC;Dividendos \(Sociedade Médica\);/);
+});

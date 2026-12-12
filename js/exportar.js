@@ -2,6 +2,7 @@
 
 import { mapaServicos, contaNoTotal, horasDoPlantao, liquido, resumoMes, STATUS, PERIODOS } from './calculos.js';
 import { somaDias, diaSemana, SEMANA_CURTA, dataBR, MESES } from './util.js';
+import { nomeTipoPagamento } from './store.js';
 
 const NOME_STATUS = Object.fromEntries(STATUS.map((s) => [s.id, s.nome]));
 const NOME_PERIODO = { dia: 'Dia', noite: 'Noite', '24h': '24h', pers: 'Personalizado' };
@@ -104,35 +105,35 @@ export function relatorioMesCSV(state, chave, hojeStr) {
   linha(`Relatório de plantões · ${MESES[m - 1]} de ${y}`);
   linha('');
   linha('PLANTÕES DO MÊS');
-  linha('Data', 'Dia', 'Serviço', 'Sigla', 'Período', 'Início', 'Fim', 'Horas', 'Status', 'Trocado com', 'Valor bruto', 'Valor líquido', 'Pagamento previsto', 'Observação');
+  linha('Data', 'Dia', 'Serviço', 'Sigla', 'Tipo de pagamento', 'Período', 'Início', 'Fim', 'Horas', 'Status', 'Trocado com', 'Valor bruto', 'Valor líquido', 'Pagamento previsto', 'Observação');
   const doMes = state.plantoes.filter((p) => p.data.startsWith(chave)).sort((a, b) => (a.data + (a.inicio || '') < b.data + (b.inicio || '') ? -1 : 1));
   for (const p of doMes) {
     const s = servs.get(p.servicoId) || {};
-    linha(dataBR(p.data), SEMANA_CURTA[diaSemana(p.data)], s.nome || '', s.sigla || '', NOME_PERIODO[p.periodo] || p.periodo,
+    linha(dataBR(p.data), SEMANA_CURTA[diaSemana(p.data)], s.nome || '', s.sigla || '', nomeTipoPagamento(s.tipoPagamento), NOME_PERIODO[p.periodo] || p.periodo,
       p.inicio || '', p.fim || '', numero(horasDoPlantao(p), 1), NOME_STATUS[p.status] || p.status, p.trocadoCom || '',
       numero(p.valor), numero(liquido(p.valor, s)), p.dataPagamento ? dataBR(p.dataPagamento) : '', p.observacao || '');
   }
   if (!doMes.length) linha('Nenhum plantão neste mês.');
   linha('');
   linha('PRODUZIDO POR SERVIÇO (sem cancelados e trocados)');
-  linha('Serviço', 'Plantões', 'Horas', 'Bruto', 'Líquido');
+  linha('Serviço', 'Tipo de pagamento', 'Plantões', 'Horas', 'Bruto', 'Líquido');
   const liqPor = new Map(rL.porServico.map((x) => [x.servicoId, x.valor]));
   for (const x of rB.porServico) {
     const s = servs.get(x.servicoId) || {};
-    linha(s.nome || '', x.plantoes, numero(x.horas, 1), numero(x.valor), numero(liqPor.get(x.servicoId)));
+    linha(s.nome || '', nomeTipoPagamento(s.tipoPagamento), x.plantoes, numero(x.horas, 1), numero(x.valor), numero(liqPor.get(x.servicoId)));
   }
-  linha('Total', rB.plantoes, numero(rB.horas, 1), numero(rB.produzido), numero(rL.produzido));
+  linha('Total', '', rB.plantoes, numero(rB.horas, 1), numero(rB.produzido), numero(rL.produzido));
   linha('');
   linha('PAGAMENTOS PREVISTOS PARA O MÊS');
-  linha('Data prevista', 'Serviço', 'Plantões incluídos', 'Bruto', 'Líquido', 'Situação', 'Valor recebido', 'Data recebida');
+  linha('Data prevista', 'Serviço', 'Tipo de pagamento', 'Plantões incluídos', 'Bruto', 'Líquido', 'Situação', 'Valor recebido', 'Data recebida');
   for (const l of rB.lotes) {
     const s = servs.get(l.servicoId) || {};
     const sit = l.recebido ? 'Recebido' : l.vencido ? 'Vencido' : l.parcial ? 'Parcial' : 'A receber';
-    linha(dataBR(l.data), s.nome || '', l.plantoes.length, numero(l.bruto), numero(l.liquido), sit,
+    linha(dataBR(l.data), s.nome || '', nomeTipoPagamento(s.tipoPagamento), l.plantoes.length, numero(l.bruto), numero(l.liquido), sit,
       l.registro ? numero(l.registro.valorRecebido) : '', l.registro ? dataBR(l.registro.dataRecebida) : '');
   }
   if (!rB.lotes.length) linha('Nenhum pagamento previsto neste mês.');
-  linha('Total a receber no mês', '', '', numero(rB.aReceber.total), numero(rL.aReceber.total));
-  linha('Já recebido', '', '', numero(rB.aReceber.recebido), numero(rL.aReceber.recebido));
+  linha('Total a receber no mês', '', '', '', numero(rB.aReceber.total), numero(rL.aReceber.total));
+  linha('Já recebido', '', '', '', numero(rB.aReceber.recebido), numero(rL.aReceber.recebido));
   return '\uFEFF' + L.join('\r\n') + '\r\n';
 }

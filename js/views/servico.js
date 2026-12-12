@@ -1,6 +1,6 @@
 // Cadastro e edição de serviço (#servico-novo, #servico-<id>).
 
-import { store, salvarServico, arquivarServico, novoServico, PALETA, TIPOS_PAGAMENTO } from '../store.js';
+import { store, salvarServico, arquivarServico, novoServico, PALETA, TIPOS_PAGAMENTO, nomeTipoPagamento } from '../store.js';
 import { TIPOS_REGRA, AJUSTES, descreverRegra, dataPagamento } from '../regras.js';
 import { esc, lerValor, valorEditavel, dataBR, SEMANA, hoje, somaDias, arred } from '../util.js';
 import { ICONES, CIRCUITO, topoInterno, bolinha, barraInferior, dialogo, aviso } from '../ui.js';
@@ -110,6 +110,7 @@ export function render(ctx) {
 
       <div class="campo"><span class="rotulo">TIPO DE PAGAMENTO</span>
         <div class="seg" role="radiogroup" aria-label="Tipo de pagamento">${TIPOS_PAGAMENTO.map((t) => `<button type="button" role="radio" aria-checked="${s.tipoPagamento === t}" data-tipo="${t}">${t.toUpperCase()}</button>`).join('')}</div>
+        ${s.tipoPagamento === 'Dividendos' ? '<span class="peq sec">Dividendos (Sociedade Médica): você recebe pela sociedade, como distribuição de lucros. Use o desconto % para estimar impostos e taxas da sociedade.</span>' : ''}
       </div>
 
       <div class="campo"><span class="rotulo">VALORES PADRÃO (R$)</span>

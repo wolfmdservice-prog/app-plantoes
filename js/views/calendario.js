@@ -1,6 +1,6 @@
 // Tela principal: resumo do mês, calendário com faixas DIA/NOITE e legenda.
 
-import { store, salvarPlantao, servicoPorId, excluirPlantao } from '../store.js';
+import { store, salvarPlantao, servicoPorId, excluirPlantao, unir24h } from '../store.js';
 import { resumoMes, lotes, faixaDoPlantao, contaNoTotal, mapaServicos } from '../calculos.js';
 import { nomeFeriado } from '../feriados.js';
 import { parseData, ymd, inicioSemana, difDias, diasNoMes, somaDias, somaMesChave, chaveMes, SEMANA_CURTA, MESES, reais, reaisCurto, esc, dataBR } from '../util.js';
@@ -206,10 +206,18 @@ function lancamentoRapido(data, periodo) {
     location.hash = '#servico-novo';
     return;
   }
-  const p = store.mudar((stt) => salvarPlantao(stt, { servicoId: s.id, data, periodo }));
+  const antes = store.foto();
+  const { p, unido } = store.mudar((stt) => {
+    const novo = salvarPlantao(stt, { servicoId: s.id, data, periodo });
+    const u = unir24h(stt, novo.servicoId, novo.data);
+    return { p: u || novo, unido: !!u };
+  });
   if (navigator.vibrate) navigator.vibrate(20);
-  aviso(`${s.sigla} ${periodo === 'dia' ? 'dia' : 'noite'} em ${dataBR(data).slice(0, 5)} · ${reaisCurto(p.valor)}`, {
+  const quando = dataBR(data).slice(0, 5);
+  aviso(unido
+    ? `${s.sigla} dia + noite em ${quando} viraram 24h · ${reaisCurto(p.valor)}`
+    : `${s.sigla} ${periodo === 'dia' ? 'dia' : 'noite'} em ${quando} · ${reaisCurto(p.valor)}`, {
     texto: 'DESFAZER',
-    fazer: () => store.mudar((stt) => excluirPlantao(stt, p.id)),
+    fazer: () => (unido ? store.voltar(antes) : store.mudar((stt) => excluirPlantao(stt, p.id))),
   });
 }

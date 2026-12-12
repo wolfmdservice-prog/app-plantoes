@@ -3,6 +3,7 @@
 
 import {
   store, salvarPlantao, servicoPorId, duplicarPlantao, criarRecorrencia, editarSerie, excluirSerie, excluirPlantao,
+  unirNasDatas, marcarSeparados, alvosDoServico, unir24hLigado,
 } from '../store.js';
 import { valorSugerido, horarioDoPeriodo, conflitos, horasDoPlantao, PERIODOS, STATUS, mapaServicos } from '../calculos.js';
 import { dataPagamento, descreverRegra } from '../regras.js';
@@ -37,7 +38,7 @@ function iniciar(ctx) {
     const base = recPadrao(p.data);
     const recForm = rec ? { ...base, ...Object.fromEntries(CAMPOS_REC.map((c) => [c, rec[c]])), dataInicio: rec.dataInicio, dataFim: rec.dataFim || '' } : base;
     f = {
-      chave, id: p.id, servicoId: p.servicoId, data: p.data, dataOriginal: p.data, dataSerie: p.dataOrigem || p.data, periodo: p.periodo, inicio: p.inicio, fim: p.fim,
+      chave, id: p.id, servicoId: p.servicoId, data: p.data, dataOriginal: p.data, servicoOriginal: p.servicoId, dataSerie: p.dataOrigem || p.data, periodo: p.periodo, inicio: p.inicio, fim: p.fim,
       valorManual: !!p.valorManual, valorTxt: valorEditavel(p.valor), status: p.status, trocadoCom: p.trocadoCom || '',
       observacao: p.observacao || '', recorrenciaId: rec ? rec.id : null, repetir: !!rec, rec: recForm,
       recOriginal: rec ? JSON.stringify(Object.fromEntries(CAMPOS_REC.map((c) => [c, recForm[c]]))) : null,
@@ -134,6 +135,7 @@ export function render(ctx) {
   const conf = s ? conflitos(st, { id: f.id, data: f.data, periodo: f.periodo, inicio: f.inicio }, st.ajustes) : [];
   const mapa = mapaServicos(st);
   const h = f.periodo === '24h' ? 24 : duracaoHoras(f.inicio, f.fim);
+  const parceiro = vaiUnir(st);
 
   const botoesServ = servs.map((x) => `<button type="button" data-servico="${esc(x.id)}" aria-pressed="${x.id === f.servicoId}"
       style="${x.id === f.servicoId ? `border-color:${esc(x.cor)};background:${esc(x.cor)}1f;box-shadow:0 0 10px ${esc(x.cor)}44` : ''}">
@@ -170,6 +172,7 @@ export function render(ctx) {
         <span class="peq sec">${Number(h.toFixed(1)).toLocaleString('pt-BR')} h${f.periodo === 'noite' || (f.periodo === 'pers' && f.fim <= f.inicio) ? ' · passa da meia-noite e conta no dia em que começa' : ''}</span>
       </div>
 
+      ${parceiro ? `<div class="aviso" data-uniao>Já tem ${esc((s || {}).sigla || '')} ${parceiro.periodo === 'dia' ? 'de dia' : 'à noite'} nesse dia. Ao salvar, os dois viram um plantão de 24h.</div>` : ''}
       ${conf.length ? `<div class="aviso amarelo">Atenção: já existe ${conf.map((c) => `${esc((mapa.get(c.servicoId) || {}).sigla || '?')} ${esc(c.inicio)}–${esc(c.fim)}`).join(', ')} nesse dia e período.</div>` : ''}
 
       <div class="campo"><label for="f-valor">VALOR</label>
@@ -328,6 +331,48 @@ function dadosRec() {
   return r;
 }
 
+// O outro período do mesmo serviço na mesma data, se o salvar for unir os dois em 24h.
+function vaiUnir(st) {
+  if (!unir24hLigado(st) || f.repetir) return null;
+  if (f.periodo !== 'dia' && f.periodo !== 'noite') return null;
+  if (f.status === 'cancelado' || f.status === 'trocado' || f.status === 'pago') return null;
+  const atual = f.id ? st.plantoes.find((p) => p.id === f.id) : null;
+  if (atual && atual.naoUnir && f.data === f.dataOriginal) return null;
+  const outro = f.periodo === 'dia' ? 'noite' : 'dia';
+  return st.plantoes.find((x) => x.id !== f.id && x.servicoId === f.servicoId && x.data === f.data && x.periodo === outro
+    && x.status !== 'cancelado' && x.status !== 'trocado' && x.status !== 'pago' && !x.naoUnir
+    && !(x.recorrenciaId && f.recorrenciaId)) || null;
+}
+
+// Roda a mudança e depois une dia + noite do mesmo serviço nas datas tocadas.
+// `meio` guarda o estado entre os dois passos, para o botão SEPARAR.
+function mudarEUnir(fn, alvos) {
+  let meio = null;
+  const r = store.mudar((s) => {
+    const res = fn(s);
+    meio = JSON.stringify(s);
+    return { res, unidos: unirNasDatas(s, alvos(s, res)) };
+  });
+  return { ...r, meio };
+}
+
+function avisoComUniao(texto, unidos, meio) {
+  if (!unidos.length) return aviso(texto);
+  const extra = unidos.length === 1
+    ? `Dia + noite em ${dataBR(unidos[0].p.data).slice(0, 5)} viraram 24h.`
+    : `${unidos.length} dias com dia + noite viraram 24h.`;
+  const ids = unidos.flatMap((u) => u.ids);
+  aviso(`${texto} ${extra}`, {
+    texto: 'SEPARAR',
+    fazer: () => {
+      const st = JSON.parse(meio);
+      marcarSeparados(st, ids);
+      store.substituir(st);
+      aviso('Mantidos separados, como você lançou.');
+    },
+  });
+}
+
 async function salvar() {
   const st = store.state;
   const erro = validar();
@@ -339,16 +384,16 @@ async function salvar() {
   if (!f.id) {
     if (f.repetir) {
       const r = dadosRec();
-      const rec = store.mudar((s) => criarRecorrencia(s, {
+      const { res: rec, unidos, meio } = mudarEUnir((s) => criarRecorrencia(s, {
         ...dados, ...r, valor: dados.valorManual ? dados.valor : null, inicio: f.inicio, fim: f.fim, dataInicio: r.dataInicio,
-      }, hoje()));
-      const n = st.plantoes.filter((p) => p.recorrenciaId === rec.id).length;
+      }, hoje()), (s) => alvosDoServico(s, dados.servicoId));
+      const n = store.state.plantoes.filter((p) => p.recorrenciaId === rec.id).length;
       f = null;
-      aviso(`Plantão fixo criado: ${n} plantões nos próximos 12 meses.`);
+      avisoComUniao(`Plantão fixo criado: ${n} plantões nos próximos 12 meses.`, unidos, meio);
     } else {
-      store.mudar((s) => salvarPlantao(s, dados));
+      const { unidos, meio } = mudarEUnir((s) => salvarPlantao(s, dados), () => [dados]);
       f = null;
-      aviso('Plantão salvo.');
+      avisoComUniao('Plantão salvo.', unidos, meio);
     }
     location.hash = voltarPara;
     return;
@@ -360,18 +405,20 @@ async function salvar() {
       const r = dadosRec();
       const orig = st.plantoes.find((p) => p.id === f.id);
       const manter = orig && (orig.status === 'pago' || orig.status === 'realizado');
-      store.mudar((s) => {
-        if (manter) salvarPlantao(s, { ...dados, id: f.id });
-        else excluirPlantao(s, f.id);
+      const id = f.id, dataAtual = f.data;
+      const { unidos, meio } = mudarEUnir((s) => {
+        if (manter) salvarPlantao(s, { ...dados, id });
+        else excluirPlantao(s, id);
         return criarRecorrencia(s, {
           ...dados, ...r, valor: dados.valorManual ? dados.valor : null, inicio: f.inicio, fim: f.fim,
-          dataInicio: manter && r.dataInicio <= f.data ? somaDias(f.data, 1) : r.dataInicio,
+          dataInicio: manter && r.dataInicio <= dataAtual ? somaDias(dataAtual, 1) : r.dataInicio,
         }, hoje());
-      });
-      aviso('Virou plantão fixo.');
+      }, (s) => alvosDoServico(s, dados.servicoId));
+      avisoComUniao('Virou plantão fixo.', unidos, meio);
     } else {
-      store.mudar((s) => salvarPlantao(s, { ...dados, id: f.id }));
-      aviso('Plantão salvo.');
+      const extra = f.data !== f.dataOriginal ? { naoUnir: false } : {};
+      const { unidos, meio } = mudarEUnir((s) => salvarPlantao(s, { ...dados, ...extra, id: f.id }), () => [dados]);
+      avisoComUniao('Plantão salvo.', unidos, meio);
     }
     f = null;
     location.hash = voltarPara;
@@ -385,9 +432,9 @@ async function salvar() {
     const ok = await confirmar('MOVER PLANTÃO FIXO', `Só este plantão vai de ${dataBR(f.dataOriginal)} para ${dataBR(f.data)}. Os outros da série continuam iguais.`, 'Mover só este');
     if (!ok) return;
     const id = f.id;
-    store.mudar((s) => editarSerie(s, id, { ...dados, inicio: dados.inicio || f.inicio, fim: dados.fim || f.fim }, null, 'este', hoje()));
+    const { unidos, meio } = mudarEUnir((s) => editarSerie(s, id, { ...dados, naoUnir: false, inicio: dados.inicio || f.inicio, fim: dados.fim || f.fim }, null, 'este', hoje()), () => [dados]);
     f = null;
-    aviso(`Plantão movido para ${dataBR(dados.data)}.`);
+    avisoComUniao(`Plantão movido para ${dataBR(dados.data)}.`, unidos, meio);
     location.hash = voltarPara;
     return;
   }
@@ -404,9 +451,13 @@ async function salvar() {
   });
   if (!escopo) return;
   const r = dadosRec();
-  store.mudar((s) => editarSerie(s, f.id, { ...dados, inicio: dados.inicio || f.inicio, fim: dados.fim || f.fim }, r, escopo, hoje()));
+  const sidAntes = f.servicoOriginal || dados.servicoId;
+  const { unidos, meio } = mudarEUnir(
+    (s) => editarSerie(s, f.id, { ...dados, inicio: dados.inicio || f.inicio, fim: dados.fim || f.fim }, r, escopo, hoje()),
+    (s) => (escopo === 'este' ? [dados] : [...alvosDoServico(s, dados.servicoId), ...alvosDoServico(s, sidAntes)]),
+  );
   f = null;
-  aviso('Plantão salvo.');
+  avisoComUniao('Plantão salvo.', unidos, meio);
   location.hash = voltarPara;
 }
 
@@ -444,8 +495,8 @@ async function duplicar() {
   });
   if (!r || !r.dados) return;
   const id = f.id;
-  const novo = store.mudar((s) => duplicarPlantao(s, id, r.dados));
+  const { res: novo, unidos, meio } = mudarEUnir((s) => duplicarPlantao(s, id, r.dados), (s, p) => (p ? [p] : []));
   f = null;
-  aviso(`Plantão duplicado para ${dataBR(r.dados)}.`);
-  location.hash = `#plantao-${novo.id}`;
+  avisoComUniao(`Plantão duplicado para ${dataBR(r.dados)}.`, unidos, meio);
+  location.hash = unidos.length ? `#plantao-${unidos[0].p.id}` : `#plantao-${novo.id}`;
 }

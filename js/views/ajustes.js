@@ -38,6 +38,12 @@ export function render(ctx) {
       </section>
 
       <section class="secao">
+        ${cabecalhoSecao('DIA + NOITE NO MESMO DIA')}
+        <div class="interruptor"><div><div>Unir em plantão de 24h</div><div class="peq sec">Dia e noite do mesmo serviço na mesma data viram um plantão de 24h ao salvar.</div></div>
+          <button type="button" role="switch" aria-checked="${a.unir24h !== false}" aria-label="Unir dia e noite em 24h" data-acao="unir24h"></button></div>
+      </section>
+
+      <section class="secao">
         ${cabecalhoSecao('SEMANA COMEÇA NO')}
         <div class="seg" role="radiogroup" aria-label="Primeiro dia da semana">
           <button type="button" role="radio" aria-checked="${Number(a.semanaComeca) === 0}" data-semana="0">DOMINGO</button>
@@ -105,6 +111,11 @@ export function ligar(raiz) {
       return store.mudar((st) => { st.feriadosExtras = st.feriadosExtras.filter((x) => x.data !== ds.removerFeriado); });
     }
     switch (ds.acao) {
+      case 'unir24h': {
+        const ligar = store.state.ajustes.unir24h === false;
+        store.mudar((st) => { st.ajustes.unir24h = ligar; });
+        return aviso(ligar ? 'Dia + noite do mesmo serviço vão virar 24h.' : 'Dia e noite ficam separados.');
+      }
       case 'exportar': return exportarBackup();
       case 'importar': return importarBackup();
       case 'feriado': return novoFeriado();

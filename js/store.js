@@ -5,7 +5,7 @@
 import { novoId, hoje, somaMeses, somaDias, chaveMes, dataNoMes, parseData, arred } from './util.js';
 import { dataPagamento } from './regras.js';
 import { datasDaRecorrencia } from './recorrencia.js';
-import { valorSugerido, horarioDoPeriodo } from './calculos.js';
+import { valorSugerido, horarioDoPeriodo, contaNoTotal } from './calculos.js';
 
 export const VERSAO_DADOS = 1;
 const CHAVE = 'app-plantoes:v1';
@@ -50,6 +50,7 @@ export function estadoVazio() {
       ultimoBackup: null,
       ultimoServico: null,
       ocultos: [],
+      unir24h: true,
     },
   };
 }
@@ -122,9 +123,96 @@ export function excluirPlantao(state, id) {
 export function duplicarPlantao(state, id, novaData) {
   const o = state.plantoes.find((p) => p.id === id);
   if (!o) return null;
-  const { id: _i, recorrenciaId: _r, dataOrigem: _d, dataPagamento: _p, ...resto } = o;
+  const { id: _i, recorrenciaId: _r, dataOrigem: _d, dataPagamento: _p, naoUnir: _n, ...resto } = o;
   return salvarPlantao(state, { ...resto, data: novaData || o.data, status: 'agendado', editado: false });
 }
+
+// ---------- Dia + noite viram 24h ----------
+// Quando o mesmo serviço tem um plantão de dia e um de noite na mesma data,
+// os dois viram um só plantão de 24h. Regras:
+// - só entram plantões que contam no total (cancelado e trocado ficam de fora);
+// - pago não se mexe (o lote já foi recebido);
+// - dois plantões de séries fixas não se unem, para as séries continuarem
+//   editáveis; basta um deles ser avulso;
+// - o plantão de série que entra na união vira exceção da série (não volta);
+// - quem tocou em SEPARAR fica marcado com naoUnir e não se une de novo.
+
+export function unir24hLigado(state) {
+  return !state.ajustes || state.ajustes.unir24h !== false;
+}
+
+export function parDiaNoite(state, servicoId, data) {
+  const ok = (x) => x.servicoId === servicoId && x.data === data && contaNoTotal(x) && x.status !== 'pago' && !x.naoUnir;
+  const dia = state.plantoes.find((x) => ok(x) && x.periodo === 'dia');
+  const noite = state.plantoes.find((x) => ok(x) && x.periodo === 'noite');
+  if (!dia || !noite) return null;
+  if (dia.recorrenciaId && noite.recorrenciaId) return null;
+  return { dia, noite };
+}
+
+function virarExcecao(state, p) {
+  if (!p.recorrenciaId) return;
+  const rec = state.recorrencias.find((r) => r.id === p.recorrenciaId);
+  if (rec) rec.excecoes = [...new Set([...(rec.excecoes || []), p.dataOrigem || p.data])];
+}
+
+// Une o par da data, se houver. Devolve o plantão de 24h ou null.
+export function unir24h(state, servicoId, data) {
+  if (!unir24hLigado(state)) return null;
+  const par = parDiaNoite(state, servicoId, data);
+  if (!par) return null;
+  const { dia, noite } = par;
+  virarExcecao(state, dia);
+  virarExcecao(state, noite);
+  const manual = !!(dia.valorManual || noite.valorManual);
+  const obs = [dia.observacao, noite.observacao].map((x) => (x || '').trim()).filter(Boolean);
+  Object.assign(dia, {
+    periodo: '24h',
+    status: dia.status === 'realizado' && noite.status === 'realizado' ? 'realizado' : 'agendado',
+    valor: manual ? arred((Number(dia.valor) || 0) + (Number(noite.valor) || 0)) : null,
+    valorManual: manual,
+    observacao: [...new Set(obs)].join(' · '),
+    trocadoCom: '',
+    recorrenciaId: null,
+    dataOrigem: null,
+    editado: false,
+  });
+  preencherPlantao(state, dia);
+  dia.valorManual = manual;
+  excluirPlantao(state, noite.id);
+  return dia;
+}
+
+// Procura pares nas datas indicadas ([{servicoId, data}]) e une todos.
+// Devolve [{ p: plantão de 24h, ids: [id do dia, id da noite] }].
+export function unirNasDatas(state, alvos) {
+  const vistos = new Set();
+  const unidos = [];
+  if (!unir24hLigado(state)) return unidos;
+  for (const a of alvos) {
+    if (!a || !a.servicoId || !a.data) continue;
+    const k = `${a.servicoId}|${a.data}`;
+    if (vistos.has(k)) continue;
+    vistos.add(k);
+    const par = parDiaNoite(state, a.servicoId, a.data);
+    if (!par) continue;
+    const ids = [par.dia.id, par.noite.id];
+    const p = unir24h(state, a.servicoId, a.data);
+    if (p) unidos.push({ p, ids });
+  }
+  return unidos;
+}
+
+// Marca plantões para não se unirem de novo (depois de SEPARAR).
+export function marcarSeparados(state, ids) {
+  for (const p of state.plantoes) if (ids.includes(p.id)) p.naoUnir = true;
+}
+
+// Todas as datas com plantão de um serviço (para conferir pares depois de mudar uma série).
+export function alvosDoServico(state, servicoId) {
+  return state.plantoes.filter((p) => p.servicoId === servicoId).map((p) => ({ servicoId, data: p.data }));
+}
+
 
 // ---------- Recorrências ----------
 
@@ -481,6 +569,15 @@ export const store = {
     this.gravar();
     for (const f of this.ouvintes) f();
     return r;
+  },
+
+  // Cópia do estado, para o DESFAZER de uma ação que mexe em mais de um plantão.
+  foto() {
+    return JSON.stringify(this.state);
+  },
+
+  voltar(foto) {
+    this.substituir(JSON.parse(foto));
   },
 
   substituir(novo) {

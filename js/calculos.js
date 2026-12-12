@@ -1,0 +1,179 @@
+// Cálculos do app: horas, valores, lotes de pagamento e resumos do mês.
+// Funções puras sobre o estado; testadas em tests/.
+
+import { duracaoHoras, minutos, chaveMes, somaMesChave, arred } from './util.js';
+import { ehFimDeSemanaOuFeriado } from './feriados.js';
+
+export const STATUS = [
+  { id: 'agendado', nome: 'Agendado' },
+  { id: 'realizado', nome: 'Realizado' },
+  { id: 'pago', nome: 'Pago' },
+  { id: 'cancelado', nome: 'Cancelado' },
+  { id: 'trocado', nome: 'Trocado' },
+];
+
+export const PERIODOS = [
+  { id: 'dia', nome: 'Dia', rotulo: 'DIA' },
+  { id: 'noite', nome: 'Noite', rotulo: 'NOITE' },
+  { id: '24h', nome: '24 horas', rotulo: '24H' },
+  { id: 'pers', nome: 'Personalizado', rotulo: 'PERS.' },
+];
+
+export function horariosPadrao(ajustes = {}) {
+  const dia = ajustes.diaInicio || '07:00';
+  const noite = ajustes.noiteInicio || '19:00';
+  return {
+    dia: { inicio: dia, fim: noite },
+    noite: { inicio: noite, fim: dia },
+    '24h': { inicio: dia, fim: dia },
+  };
+}
+
+export function horarioDoPeriodo(periodo, ajustes) {
+  const h = horariosPadrao(ajustes);
+  return h[periodo] || h.dia;
+}
+
+export function horasDoPlantao(p) {
+  if (p.periodo === '24h') return 24;
+  if (p.inicio && p.fim) return duracaoHoras(p.inicio, p.fim);
+  return 12;
+}
+
+// Em qual faixa do calendário o plantão aparece.
+export function faixaDoPlantao(p, ajustes = {}) {
+  if (p.periodo === 'dia' || p.periodo === 'noite' || p.periodo === '24h') return p.periodo;
+  const h = horariosPadrao(ajustes);
+  const ini = minutos(p.inicio || '07:00');
+  const dIni = minutos(h.dia.inicio);
+  const nIni = minutos(h.noite.inicio);
+  return ini >= dIni && ini < nIni ? 'dia' : 'noite';
+}
+
+export function valorSugerido(servico, periodo, data, inicio, fim, feriadosExtras = []) {
+  if (!servico) return 0;
+  const v = servico.valores || {};
+  let base;
+  if (periodo === 'dia') base = Number(v.dia) || 0;
+  else if (periodo === 'noite') base = Number(v.noite) || 0;
+  else if (periodo === '24h') base = Number(v.h24) || (Number(v.dia) || 0) + (Number(v.noite) || 0);
+  else base = (Number(v.hora) || 0) * duracaoHoras(inicio || '07:00', fim || '19:00');
+  if (data && Number(v.adicional) && ehFimDeSemanaOuFeriado(data, feriadosExtras)) base += Number(v.adicional);
+  return arred(base);
+}
+
+export function liquido(valor, servico) {
+  const pct = Number(servico && servico.descontoPct) || 0;
+  return arred((Number(valor) || 0) * (1 - pct / 100));
+}
+
+export function contaNoTotal(p) {
+  return p.status !== 'cancelado' && p.status !== 'trocado';
+}
+
+export function mapaServicos(state) {
+  const m = new Map();
+  for (const s of state.servicos) m.set(s.id, s);
+  return m;
+}
+
+// Lotes de pagamento: plantões do mesmo serviço com a mesma data prevista.
+export function lotes(state, hojeStr) {
+  const servs = mapaServicos(state);
+  const registros = new Map((state.pagamentos || []).map((r) => [r.id, r]));
+  const grupos = new Map();
+  for (const p of state.plantoes) {
+    if (!contaNoTotal(p) || !p.dataPagamento) continue;
+    const id = `${p.servicoId}|${p.dataPagamento}`;
+    if (!grupos.has(id)) grupos.set(id, { id, servicoId: p.servicoId, data: p.dataPagamento, plantoes: [] });
+    grupos.get(id).plantoes.push(p);
+  }
+  const out = [];
+  for (const g of grupos.values()) {
+    const s = servs.get(g.servicoId);
+    const reg = registros.get(g.id);
+    let bruto = 0, liq = 0, pagoB = 0, pagoL = 0;
+    for (const p of g.plantoes) {
+      const b = Number(p.valor) || 0;
+      const l = liquido(b, s);
+      bruto += b; liq += l;
+      if (p.status === 'pago' || reg) { pagoB += b; pagoL += l; }
+    }
+    const recebido = !!reg || g.plantoes.every((p) => p.status === 'pago');
+    const parcial = !recebido && pagoB > 0;
+    const vencido = !recebido && g.data < hojeStr;
+    g.plantoes.sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0));
+    out.push({
+      ...g,
+      bruto: arred(bruto),
+      liquido: arred(liq),
+      pagoBruto: arred(pagoB),
+      pagoLiquido: arred(pagoL),
+      recebido,
+      parcial,
+      vencido,
+      registro: reg || null,
+    });
+  }
+  out.sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : a.servicoId < b.servicoId ? -1 : 1));
+  return out;
+}
+
+// Resumo de um mês ('AAAA-MM'). modo: 'bruto' | 'liquido'
+export function resumoMes(state, chave, hojeStr, modo = 'bruto') {
+  const servs = mapaServicos(state);
+  const L = lotes(state, hojeStr).filter((l) => chaveMes(l.data) === chave);
+  const campo = modo === 'liquido' ? 'liquido' : 'bruto';
+  const campoPago = modo === 'liquido' ? 'pagoLiquido' : 'pagoBruto';
+  let total = 0, recebido = 0, vencido = 0, previsto = 0;
+  for (const l of L) {
+    total += l[campo];
+    recebido += l[campoPago];
+    const falta = l[campo] - l[campoPago];
+    if (l.vencido) vencido += falta; else previsto += falta;
+  }
+  const doMes = state.plantoes.filter((p) => contaNoTotal(p) && chaveMes(p.data) === chave);
+  const porServico = new Map();
+  let produzido = 0, horas = 0;
+  for (const p of doMes) {
+    const s = servs.get(p.servicoId);
+    const v = modo === 'liquido' ? liquido(p.valor, s) : Number(p.valor) || 0;
+    const h = horasDoPlantao(p);
+    produzido += v; horas += h;
+    if (!porServico.has(p.servicoId)) porServico.set(p.servicoId, { servicoId: p.servicoId, plantoes: 0, horas: 0, valor: 0 });
+    const r = porServico.get(p.servicoId);
+    r.plantoes += 1; r.horas += h; r.valor += v;
+  }
+  return {
+    chave,
+    lotes: L,
+    aReceber: { total: arred(total), recebido: arred(recebido), vencido: arred(vencido), previsto: arred(previsto) },
+    produzido: arred(produzido),
+    plantoes: doMes.length,
+    horas: arred(horas),
+    porServico: [...porServico.values()].map((r) => ({ ...r, valor: arred(r.valor), horas: arred(r.horas) })),
+  };
+}
+
+export function pendencias(state, hojeStr) {
+  return lotes(state, hojeStr).filter((l) => l.vencido);
+}
+
+export function projecao(state, chaveInicial, n, hojeStr, modo = 'bruto') {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const c = somaMesChave(chaveInicial, i);
+    out.push({ chave: c, total: resumoMes(state, c, hojeStr, modo).aReceber.total });
+  }
+  return out;
+}
+
+// Plantões do mesmo dia e mesmo período (aviso de conflito).
+export function conflitos(state, p, ajustes) {
+  const faixa = faixaDoPlantao(p, ajustes);
+  return state.plantoes.filter((o) => {
+    if (o.id === p.id || o.data !== p.data || !contaNoTotal(o)) return false;
+    const f = faixaDoPlantao(o, ajustes);
+    return f === faixa || f === '24h' || faixa === '24h';
+  });
+}

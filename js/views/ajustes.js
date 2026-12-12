@@ -1,0 +1,212 @@
+// Ajustes: horários padrão, início da semana, feriados municipais, backup e apagar dados.
+
+import { store, exportar, validarBackup, estadoVazio, dadosExemplo, gerarOcorrencias } from '../store.js';
+import { feriadosNacionais } from '../feriados.js';
+import { esc, dataBR, hoje, difDias, SEMANA } from '../util.js';
+import { ICONES, CIRCUITO, cabecalhoSecao, barraInferior, dialogo, confirmar, aviso } from '../ui.js';
+
+function diasDesdeBackup(st) {
+  if (!st.ajustes.ultimoBackup) return null;
+  return difDias(st.ajustes.ultimoBackup.slice(0, 10), hoje());
+}
+
+export function render(ctx) {
+  const { st } = ctx;
+  const a = st.ajustes;
+  const dias = diasDesdeBackup(st);
+  const lembrar = dias === null ? st.plantoes.length > 0 : dias >= 30;
+  const ano = Number(ctx.hoje.slice(0, 4));
+  const nac = [...feriadosNacionais(ano).entries()].sort((x, y) => (x[0] < y[0] ? -1 : 1));
+  const extras = (st.feriadosExtras || []).slice().sort((x, y) => (x.data < y.data ? -1 : 1));
+
+  return `<div class="app">
+    ${CIRCUITO}
+    <header class="topo">
+      <div class="marca">${ICONES.chip}<div><b>AJUSTES</b><small>PREFERÊNCIAS E BACKUP</small></div></div>
+    </header>
+    <div class="conteudo">
+      ${store.semArmazenamento ? '<div class="aviso amarelo">Este navegador não deixa o app guardar dados. O que você lançar some ao fechar. Na versão instalada isso não acontece.</div>' : ''}
+
+      <section class="secao">
+        ${cabecalhoSecao('HORÁRIOS PADRÃO')}
+        <div class="linha2">
+          <div class="mini"><label for="aj-dia">${ICONES.sol} Dia começa às</label><input id="aj-dia" class="entrada mono" type="time" value="${esc(a.diaInicio)}" data-ajuste="diaInicio"></div>
+          <div class="mini"><label for="aj-noite">${ICONES.lua} Noite começa às</label><input id="aj-noite" class="entrada mono" type="time" value="${esc(a.noiteInicio)}" data-ajuste="noiteInicio"></div>
+        </div>
+        <span class="peq sec">Dia vai de ${esc(a.diaInicio)} a ${esc(a.noiteInicio)}; noite de ${esc(a.noiteInicio)} a ${esc(a.diaInicio)}. Vale para os próximos lançamentos.</span>
+      </section>
+
+      <section class="secao">
+        ${cabecalhoSecao('SEMANA COMEÇA NO')}
+        <div class="seg" role="radiogroup" aria-label="Primeiro dia da semana">
+          <button type="button" role="radio" aria-checked="${Number(a.semanaComeca) === 0}" data-semana="0">DOMINGO</button>
+          <button type="button" role="radio" aria-checked="${Number(a.semanaComeca) === 1}" data-semana="1">SEGUNDA</button>
+        </div>
+      </section>
+
+      <section class="secao">
+        ${cabecalhoSecao('BACKUP')}
+        ${lembrar ? `<div class="aviso amarelo">${dias === null ? 'Você ainda não fez nenhum backup.' : `Último backup há ${dias} dias.`} Os dados ficam só neste aparelho; guarde uma cópia uma vez por mês.</div>`
+          : `<span class="peq sec">${a.ultimoBackup ? `Último backup em ${esc(dataBR(a.ultimoBackup.slice(0, 10)))}.` : 'Nenhum backup feito ainda.'}</span>`}
+        <div class="acoes">
+          <button type="button" class="btn" data-acao="exportar">EXPORTAR BACKUP</button>
+          <button type="button" class="btn sec2" data-acao="importar">IMPORTAR BACKUP</button>
+        </div>
+        <span class="peq sec">O backup é um arquivo de texto (JSON) com serviços, plantões, plantões fixos e recebimentos. Dá para salvar no Drive ou mandar para você mesmo.</span>
+      </section>
+
+      <section class="secao">
+        ${cabecalhoSecao('FERIADOS', String(ano))}
+        <span class="peq sec">Os nacionais já estão no calendário. Adicione os da sua cidade para o ajuste de dia útil e o adicional de feriado.</span>
+        ${extras.map((x) => `<div class="cartao" style="flex-direction:row;align-items:center;justify-content:space-between;padding:6px 6px 6px 14px">
+          <span><span class="mono">${esc(dataBR(x.data))}</span> · ${esc(x.nome)}</span>
+          <button type="button" class="btn-icone" data-remover-feriado="${esc(x.data)}" aria-label="Remover ${esc(x.nome)}">${ICONES.lixo}</button></div>`).join('')}
+        <button type="button" class="vazio" data-acao="feriado">${ICONES.mais} Adicionar feriado municipal</button>
+        <details><summary class="peq sec" style="cursor:pointer;min-height:36px;display:flex;align-items:center">Ver feriados nacionais de ${ano}</summary>
+          <div class="peq sec" style="display:flex;flex-direction:column;gap:4px;padding-top:6px">${nac.map(([d, n]) => `<span><span class="mono">${esc(dataBR(d).slice(0, 5))}</span> ${esc(n)}</span>`).join('')}</div>
+        </details>
+      </section>
+
+      <section class="secao">
+        ${cabecalhoSecao('DADOS')}
+        ${st.exemplo ? '<div class="aviso">Você está usando dados de exemplo.</div>' : ''}
+        <div class="acoes">
+          ${st.exemplo ? '<button type="button" class="btn" data-acao="zerar">COMEÇAR DO ZERO</button>' : ''}
+          <button type="button" class="btn perigo" data-acao="apagar">APAGAR TODOS OS DADOS</button>
+        </div>
+      </section>
+
+      <p class="peq sec" style="margin:0">App de Plantões · versão 1 · os dados ficam só neste aparelho. Primeiro dia da semana: ${SEMANA[Number(a.semanaComeca) || 0]}.</p>
+    </div>
+    ${barraInferior('ajustes', `#novo-${ctx.hoje}`)}
+  </div>`;
+}
+
+export function ligar(raiz) {
+  const app = raiz.firstElementChild;
+  app.querySelectorAll('[data-ajuste]').forEach((el) => el.addEventListener('change', () => {
+    if (!el.value) return;
+    store.mudar((st) => { st.ajustes[el.dataset.ajuste] = el.value; });
+    aviso('Horário salvo.');
+  }));
+  app.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const ds = b.dataset;
+    if (ds.semana) return store.mudar((st) => { st.ajustes.semanaComeca = Number(ds.semana); });
+    if (ds.removerFeriado) {
+      return store.mudar((st) => { st.feriadosExtras = st.feriadosExtras.filter((x) => x.data !== ds.removerFeriado); });
+    }
+    switch (ds.acao) {
+      case 'exportar': return exportarBackup();
+      case 'importar': return importarBackup();
+      case 'feriado': return novoFeriado();
+      case 'zerar': {
+        const ok = await confirmar('COMEÇAR DO ZERO', 'Apaga os dados de exemplo e deixa o app vazio para você cadastrar seus serviços.', 'Começar do zero', true);
+        if (!ok) return;
+        const st = estadoVazio();
+        st.iniciado = true;
+        store.substituir(st);
+        location.hash = '#servico-novo';
+        return;
+      }
+      case 'apagar': {
+        const ok = await confirmar('APAGAR TODOS OS DADOS', 'Apaga serviços, plantões e recebimentos deste aparelho. Faça um backup antes se quiser guardar.', 'Apagar tudo', true);
+        if (!ok) return;
+        store.substituir(estadoVazio());
+        location.hash = '#inicio';
+        return;
+      }
+      default:
+    }
+  });
+}
+
+async function exportarBackup() {
+  const txt = exportar(store.state);
+  const nome = `plantoes-backup-${hoje()}.json`;
+  let baixou = false;
+  try {
+    const blob = new Blob([txt], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nome;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    baixou = true;
+  } catch (e) {
+    baixou = false;
+  }
+  const r = await dialogo({
+    titulo: 'BACKUP',
+    texto: baixou
+      ? `Se o arquivo ${nome} não aparecer nos downloads, copie o texto abaixo e guarde (por exemplo, numa nota ou num e-mail para você).`
+      : 'Copie o texto abaixo e guarde (por exemplo, numa nota ou num e-mail para você).',
+    conteudo: `<textarea class="entrada mono" readonly rows="6" style="font-size:11px" aria-label="Texto do backup">${esc(txt)}</textarea>`,
+    opcoes: [{ valor: 'copiar', texto: 'Copiar texto' }, { valor: 'ok', texto: 'Já guardei', estilo: 'sec2' }],
+  });
+  if (r === 'copiar') {
+    try {
+      await navigator.clipboard.writeText(txt);
+      aviso('Backup copiado.');
+    } catch (e) {
+      aviso('Não consegui copiar. Selecione o texto e copie à mão.');
+      return;
+    }
+  }
+  if (r) store.mudar((st) => { st.ajustes.ultimoBackup = new Date().toISOString(); });
+}
+
+async function importarBackup() {
+  const r = await dialogo({
+    titulo: 'IMPORTAR BACKUP',
+    texto: 'Escolha o arquivo do backup ou cole o texto. Os dados atuais deste aparelho serão substituídos.',
+    conteudo: `<input type="file" accept=".json,application/json,text/plain" class="entrada" id="imp-arq" aria-label="Arquivo do backup">
+      <textarea class="entrada mono" id="imp-txt" rows="5" style="font-size:11px" placeholder="…ou cole aqui o texto do backup" aria-label="Texto do backup"></textarea>`,
+    aoAbrir: (el) => {
+      el.querySelector('#imp-arq').addEventListener('change', async (e) => {
+        const arq = e.target.files && e.target.files[0];
+        if (arq) el.querySelector('#imp-txt').value = await arq.text();
+      });
+    },
+    opcoes: [{ valor: 'ok', texto: 'Importar e substituir', estilo: 'perigo' }],
+    coletar: (el) => el.querySelector('#imp-txt').value,
+  });
+  if (!r || !r.dados || !r.dados.trim()) return;
+  try {
+    const novo = validarBackup(r.dados);
+    gerarOcorrencias(novo);
+    store.substituir(novo);
+    aviso(`Backup importado: ${novo.servicos.length} serviços e ${novo.plantoes.length} plantões.`);
+    location.hash = '#calendario';
+  } catch (e) {
+    aviso(e.message);
+  }
+}
+
+async function novoFeriado() {
+  const r = await dialogo({
+    titulo: 'FERIADO MUNICIPAL',
+    conteudo: `<div class="campo"><label for="fe-d">DATA</label><input id="fe-d" class="entrada mono" type="date"></div>
+      <div class="campo"><label for="fe-n">NOME</label><input id="fe-n" class="entrada" placeholder="Aniversário da cidade"></div>
+      <label class="interruptor" style="cursor:pointer"><span>Repete todo ano</span><input type="checkbox" id="fe-a" checked style="width:22px;height:22px;accent-color:#00E676"></label>`,
+    opcoes: [{ valor: 'ok', texto: 'Adicionar' }],
+    coletar: (el) => ({ data: el.querySelector('#fe-d').value, nome: el.querySelector('#fe-n').value.trim(), anual: el.querySelector('#fe-a').checked }),
+  });
+  if (!r || !r.dados || !r.dados.data) return;
+  const { data, nome, anual } = r.dados;
+  store.mudar((st) => {
+    const lista = [];
+    const y0 = Number(data.slice(0, 4));
+    const anos = anual ? [y0, y0 + 1, y0 + 2] : [y0];
+    for (const y of anos) lista.push({ data: `${y}${data.slice(4)}`, nome: nome || 'Feriado municipal' });
+    const existentes = new Set(st.feriadosExtras.map((x) => x.data));
+    st.feriadosExtras = [...st.feriadosExtras, ...lista.filter((x) => !existentes.has(x.data))];
+  });
+  aviso('Feriado adicionado. Datas de pagamento novas já consideram ele.');
+}
+
+export { dadosExemplo };

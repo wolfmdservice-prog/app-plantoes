@@ -1,0 +1,485 @@
+// Estado do app, gravado no próprio aparelho (localStorage).
+// As funções que mudam o estado recebem o estado como parâmetro, para poderem
+// ser testadas no Node; o objeto `store` cuida de gravar e avisar as telas.
+
+import { novoId, hoje, somaMeses, somaDias, chaveMes, dataNoMes, parseData, arred } from './util.js';
+import { dataPagamento } from './regras.js';
+import { datasDaRecorrencia } from './recorrencia.js';
+import { valorSugerido, horarioDoPeriodo } from './calculos.js';
+
+export const VERSAO_DADOS = 1;
+const CHAVE = 'app-plantoes:v1';
+const HORIZONTE_MESES = 12;
+
+export const PALETA = [
+  { nome: 'Ciano', hex: '#00E5FF' },
+  { nome: 'Âmbar', hex: '#FFB300' },
+  { nome: 'Magenta', hex: '#FF4FD8' },
+  { nome: 'Limão', hex: '#C6FF00' },
+  { nome: 'Laranja', hex: '#FF6E40' },
+  { nome: 'Violeta', hex: '#B388FF' },
+  { nome: 'Azul', hex: '#448AFF' },
+  { nome: 'Vermelho', hex: '#FF5252' },
+  { nome: 'Branco', hex: '#E0F2F1' },
+];
+
+export const TIPOS_PAGAMENTO = ['PJ', 'Cooperativa', 'RPA', 'CLT', 'Outro'];
+
+export function estadoVazio() {
+  return {
+    versao: VERSAO_DADOS,
+    iniciado: false,
+    servicos: [],
+    plantoes: [],
+    recorrencias: [],
+    pagamentos: [],
+    feriadosExtras: [],
+    ajustes: {
+      diaInicio: '07:00',
+      noiteInicio: '19:00',
+      semanaComeca: 0,
+      ultimoBackup: null,
+      ultimoServico: null,
+      ocultos: [],
+    },
+  };
+}
+
+export function novoServico(dados = {}) {
+  return {
+    id: novoId(),
+    nome: '',
+    sigla: '',
+    cor: PALETA[0].hex,
+    endereco: '',
+    cidade: '',
+    tipoPagamento: 'PJ',
+    valores: { dia: 0, noite: 0, h24: 0, hora: 0, adicional: 0 },
+    descontoPct: 0,
+    regra: { tipo: 'diaFixo', dia: 10, meses: 2, fecha: 25, dias: 30, diaSemana: 5 },
+    ajuste: 'adiar',
+    ativo: true,
+    ...dados,
+  };
+}
+
+// ---------- Plantões ----------
+
+export function servicoPorId(state, id) {
+  return state.servicos.find((s) => s.id === id) || null;
+}
+
+function preencherPlantao(state, p) {
+  const s = servicoPorId(state, p.servicoId);
+  if (p.periodo !== 'pers') {
+    const h = horarioDoPeriodo(p.periodo, state.ajustes);
+    p.inicio = h.inicio;
+    p.fim = h.fim;
+  }
+  if (p.valor === undefined || p.valor === null || p.valor === '') {
+    p.valor = valorSugerido(s, p.periodo, p.data, p.inicio, p.fim, state.feriadosExtras);
+    p.valorManual = false;
+  }
+  if (p.status !== 'pago' || !p.dataPagamento) p.dataPagamento = dataPagamento(p.data, s, state.feriadosExtras);
+  return p;
+}
+
+export function salvarPlantao(state, dados) {
+  const existente = dados.id ? state.plantoes.find((p) => p.id === dados.id) : null;
+  if (existente) {
+    Object.assign(existente, dados);
+    preencherPlantao(state, existente);
+    return existente;
+  }
+  const p = preencherPlantao(state, {
+    id: novoId(),
+    status: 'agendado',
+    trocadoCom: '',
+    observacao: '',
+    recorrenciaId: null,
+    dataOrigem: null,
+    editado: false,
+    ...dados,
+  });
+  state.plantoes.push(p);
+  state.ajustes.ultimoServico = p.servicoId;
+  return p;
+}
+
+export function excluirPlantao(state, id) {
+  state.plantoes = state.plantoes.filter((p) => p.id !== id);
+}
+
+export function duplicarPlantao(state, id, novaData) {
+  const o = state.plantoes.find((p) => p.id === id);
+  if (!o) return null;
+  const { id: _i, recorrenciaId: _r, dataOrigem: _d, dataPagamento: _p, ...resto } = o;
+  return salvarPlantao(state, { ...resto, data: novaData || o.data, status: 'agendado', editado: false });
+}
+
+// ---------- Recorrências ----------
+
+function plantaoDaRecorrencia(state, rec, data) {
+  return preencherPlantao(state, {
+    id: novoId(),
+    servicoId: rec.servicoId,
+    data,
+    periodo: rec.periodo,
+    inicio: rec.inicio,
+    fim: rec.fim,
+    valor: rec.valor === null || rec.valor === undefined ? undefined : rec.valor,
+    valorManual: rec.valor !== null && rec.valor !== undefined,
+    status: 'agendado',
+    trocadoCom: '',
+    observacao: rec.observacao || '',
+    recorrenciaId: rec.id,
+    dataOrigem: data,
+    editado: false,
+  });
+}
+
+// Cria as ocorrências que faltam, até 12 meses à frente.
+export function gerarOcorrencias(state, hojeStr = hoje()) {
+  const ate = somaMeses(hojeStr, HORIZONTE_MESES);
+  let criadas = 0;
+  for (const rec of state.recorrencias) {
+    if (!rec.ativa) continue;
+    const existentes = new Set(state.plantoes.filter((p) => p.recorrenciaId === rec.id).map((p) => p.dataOrigem));
+    const excecoes = new Set(rec.excecoes || []);
+    const inicioPausa = rec.retomadaEm || null;
+    for (const d of datasDaRecorrencia(rec, ate)) {
+      if (existentes.has(d) || excecoes.has(d)) continue;
+      if (inicioPausa && d < inicioPausa) continue;
+      state.plantoes.push(plantaoDaRecorrencia(state, rec, d));
+      criadas++;
+    }
+  }
+  return criadas;
+}
+
+export function criarRecorrencia(state, dados, hojeStr = hoje()) {
+  const rec = {
+    id: novoId(),
+    servicoId: dados.servicoId,
+    periodo: dados.periodo,
+    inicio: dados.inicio,
+    fim: dados.fim,
+    valor: dados.valor ?? null,
+    observacao: dados.observacao || '',
+    padrao: dados.padrao || 'semanal',
+    intervalo: dados.intervalo || 1,
+    diasSemana: dados.diasSemana || [],
+    cicloDias: dados.cicloDias || 2,
+    mensalModo: dados.mensalModo || 'dia',
+    diaMes: dados.diaMes || 1,
+    ordem: dados.ordem || 1,
+    diaSemanaMes: dados.diaSemanaMes ?? 0,
+    dataInicio: dados.dataInicio,
+    terminoTipo: dados.terminoTipo || 'nunca',
+    dataFim: dados.dataFim || null,
+    ocorrencias: dados.ocorrencias || 10,
+    excecoes: [],
+    ativa: true,
+  };
+  if (rec.periodo !== 'pers') Object.assign(rec, horarioDoPeriodo(rec.periodo, state.ajustes));
+  state.recorrencias.push(rec);
+  state.ajustes.ultimoServico = rec.servicoId;
+  gerarOcorrencias(state, hojeStr);
+  return rec;
+}
+
+function preservar(p) {
+  return p.status === 'pago' || p.status === 'realizado' || p.editado;
+}
+
+const CAMPOS_REC = ['servicoId', 'periodo', 'inicio', 'fim', 'valor', 'observacao', 'padrao', 'intervalo', 'diasSemana', 'cicloDias', 'mensalModo', 'diaMes', 'ordem', 'diaSemanaMes', 'terminoTipo', 'dataFim', 'ocorrencias'];
+
+function encerrarAntesDe(state, rec, data) {
+  // A série passa a terminar no dia anterior a `data`.
+  rec.terminoTipo = 'data';
+  rec.dataFim = somaDias(data, -1);
+  state.plantoes = state.plantoes.filter((p) => !(p.recorrenciaId === rec.id && p.dataOrigem >= data && !(p.status === 'pago' || p.status === 'realizado')));
+  if (rec.dataFim < rec.dataInicio) removerRecorrencia(state, rec.id);
+}
+
+function removerRecorrencia(state, recId) {
+  state.recorrencias = state.recorrencias.filter((r) => r.id !== recId);
+  for (const p of state.plantoes) if (p.recorrenciaId === recId) p.recorrenciaId = null;
+}
+
+// escopo: 'este' | 'proximos' | 'todos'
+// dadosPlantao: campos do plantão; dadosRec: padrão de repetição do formulário (ou null)
+export function editarSerie(state, plantaoId, dadosPlantao, dadosRec, escopo, hojeStr = hoje()) {
+  const p = state.plantoes.find((x) => x.id === plantaoId);
+  if (!p) return;
+  const rec = state.recorrencias.find((r) => r.id === p.recorrenciaId);
+  if (!rec || escopo === 'este') {
+    salvarPlantao(state, { ...dadosPlantao, id: plantaoId, editado: !!rec });
+    return;
+  }
+  if (escopo === 'proximos') {
+    const inicio = p.dataOrigem || p.data;
+    const original = { ...rec };
+    encerrarAntesDe(state, rec, inicio);
+    excluirPlantao(state, plantaoId);
+    const base = { ...original, ...(dadosRec || {}), ...pick(dadosPlantao, ['servicoId', 'periodo', 'inicio', 'fim', 'observacao']) };
+    base.valor = dadosPlantao.valorManual ? dadosPlantao.valor : null;
+    base.dataInicio = dadosPlantao.data || inicio;
+    if (base.terminoTipo === 'ocorrencias') base.terminoTipo = 'nunca';
+    criarRecorrencia(state, base, hojeStr);
+    return;
+  }
+  // todos
+  const novo = { ...(dadosRec || {}), ...pick(dadosPlantao, ['servicoId', 'periodo', 'inicio', 'fim', 'observacao']) };
+  novo.valor = dadosPlantao.valorManual ? dadosPlantao.valor : null;
+  for (const c of CAMPOS_REC) if (novo[c] !== undefined) rec[c] = novo[c];
+  if (rec.periodo !== 'pers') Object.assign(rec, horarioDoPeriodo(rec.periodo, state.ajustes));
+  state.plantoes = state.plantoes.filter((x) => !(x.recorrenciaId === rec.id && x.data >= hojeStr && !preservar(x)));
+  gerarOcorrencias(state, hojeStr);
+}
+
+function pick(o, campos) {
+  const r = {};
+  for (const c of campos) if (o[c] !== undefined) r[c] = o[c];
+  return r;
+}
+
+export function excluirSerie(state, plantaoId, escopo) {
+  const p = state.plantoes.find((x) => x.id === plantaoId);
+  if (!p) return;
+  const rec = state.recorrencias.find((r) => r.id === p.recorrenciaId);
+  if (!rec || escopo === 'este') {
+    if (rec) {
+      rec.excecoes = [...new Set([...(rec.excecoes || []), p.dataOrigem || p.data])];
+    }
+    excluirPlantao(state, plantaoId);
+    return;
+  }
+  if (escopo === 'proximos') {
+    encerrarAntesDe(state, rec, p.dataOrigem || p.data);
+    excluirPlantao(state, plantaoId);
+    return;
+  }
+  // todos: apaga os agendados; realizados e pagos ficam no histórico como avulsos
+  state.plantoes = state.plantoes.filter((x) => !(x.recorrenciaId === rec.id && x.status !== 'pago' && x.status !== 'realizado'));
+  removerRecorrencia(state, rec.id);
+}
+
+export function pausarRecorrencia(state, recId, hojeStr = hoje()) {
+  const rec = state.recorrencias.find((r) => r.id === recId);
+  if (!rec) return;
+  rec.ativa = false;
+  state.plantoes = state.plantoes.filter((x) => !(x.recorrenciaId === rec.id && x.data >= hojeStr && !preservar(x)));
+}
+
+export function retomarRecorrencia(state, recId, hojeStr = hoje()) {
+  const rec = state.recorrencias.find((r) => r.id === recId);
+  if (!rec) return;
+  rec.ativa = true;
+  rec.retomadaEm = hojeStr;
+  gerarOcorrencias(state, hojeStr);
+}
+
+export function encerrarRecorrencia(state, recId, hojeStr = hoje()) {
+  const rec = state.recorrencias.find((r) => r.id === recId);
+  if (!rec) return;
+  encerrarAntesDe(state, rec, hojeStr);
+}
+
+// ---------- Serviços ----------
+
+export function salvarServico(state, dados, opcoes = {}) {
+  let s = state.servicos.find((x) => x.id === dados.id);
+  if (s) Object.assign(s, dados);
+  else {
+    s = novoServico(dados);
+    state.servicos.push(s);
+  }
+  if (opcoes.recalcular) recalcularServico(state, s.id);
+  return s;
+}
+
+// Recalcula data de pagamento e valor sugerido dos plantões ainda não pagos.
+export function recalcularServico(state, servicoId) {
+  const s = servicoPorId(state, servicoId);
+  const recebidos = new Set((state.pagamentos || []).map((r) => r.id));
+  let n = 0;
+  for (const p of state.plantoes) {
+    if (p.servicoId !== servicoId || p.status === 'pago') continue;
+    if (recebidos.has(`${p.servicoId}|${p.dataPagamento}`)) continue;
+    p.dataPagamento = dataPagamento(p.data, s, state.feriadosExtras);
+    if (!p.valorManual && p.status === 'agendado') p.valor = valorSugerido(s, p.periodo, p.data, p.inicio, p.fim, state.feriadosExtras);
+    n++;
+  }
+  return n;
+}
+
+export function arquivarServico(state, id, arquivar = true) {
+  const s = servicoPorId(state, id);
+  if (s) s.ativo = !arquivar;
+}
+
+// ---------- Pagamentos ----------
+
+export function marcarRecebido(state, loteId, valorRecebido, dataRecebida = hoje()) {
+  const [servicoId, data] = loteId.split('|');
+  for (const p of state.plantoes) {
+    if (p.servicoId === servicoId && p.dataPagamento === data && p.status !== 'cancelado' && p.status !== 'trocado') p.status = 'pago';
+  }
+  state.pagamentos = state.pagamentos.filter((r) => r.id !== loteId);
+  state.pagamentos.push({ id: loteId, servicoId, dataPrevista: data, valorRecebido: arred(valorRecebido), dataRecebida });
+}
+
+export function desmarcarRecebido(state, loteId, hojeStr = hoje()) {
+  const [servicoId, data] = loteId.split('|');
+  state.pagamentos = state.pagamentos.filter((r) => r.id !== loteId);
+  for (const p of state.plantoes) {
+    if (p.servicoId === servicoId && p.dataPagamento === data && p.status === 'pago') p.status = p.data < hojeStr ? 'realizado' : 'agendado';
+  }
+}
+
+// ---------- Backup ----------
+
+export function exportar(state) {
+  return JSON.stringify({ app: 'app-plantoes', exportadoEm: new Date().toISOString(), ...state }, null, 2);
+}
+
+export function validarBackup(txt) {
+  let dados;
+  try {
+    dados = JSON.parse(txt);
+  } catch (e) {
+    throw new Error('O arquivo não é um backup válido (JSON ilegível).');
+  }
+  if (!dados || !Array.isArray(dados.servicos) || !Array.isArray(dados.plantoes)) {
+    throw new Error('O arquivo não parece um backup do App de Plantões.');
+  }
+  const base = estadoVazio();
+  const st = {
+    ...base,
+    ...dados,
+    ajustes: { ...base.ajustes, ...(dados.ajustes || {}) },
+    recorrencias: dados.recorrencias || [],
+    pagamentos: dados.pagamentos || [],
+    feriadosExtras: dados.feriadosExtras || [],
+    iniciado: true,
+  };
+  delete st.app;
+  delete st.exportadoEm;
+  return migrar(st);
+}
+
+export function migrar(st) {
+  // Versão 1: nada a converter ainda. Novas versões entram aqui.
+  st.versao = VERSAO_DADOS;
+  return st;
+}
+
+// ---------- Dados de exemplo ----------
+
+export function dadosExemplo(hojeStr = hoje()) {
+  const st = estadoVazio();
+  st.iniciado = true;
+  st.exemplo = true;
+  const hsp = salvarServico(st, {
+    nome: 'Hospital Aurora', sigla: 'AUR', cor: '#00E5FF', cidade: 'São Paulo/SP', tipoPagamento: 'PJ',
+    valores: { dia: 1400, noite: 1500, h24: 2900, hora: 116.67, adicional: 0 },
+    regra: { tipo: 'diaFixo', dia: 10, meses: 2, fecha: 25, dias: 30, diaSemana: 5 }, ajuste: 'adiar',
+  });
+  const stp = salvarServico(st, {
+    nome: 'Santa Clara', sigla: 'SCL', cor: '#FFB300', cidade: 'Campinas/SP', tipoPagamento: 'Cooperativa',
+    valores: { dia: 1200, noite: 1300, h24: 2500, hora: 100, adicional: 0 }, descontoPct: 10,
+    regra: { tipo: 'fechamento', dia: 15, meses: 2, fecha: 25, dias: 30, diaSemana: 5 }, ajuste: 'adiar',
+  });
+  const prt = salvarServico(st, {
+    nome: 'Vale Verde', sigla: 'VVD', cor: '#FF4FD8', cidade: '', tipoPagamento: 'PJ',
+    valores: { dia: 1500, noite: 1600, h24: 3000, hora: 125, adicional: 0 },
+    regra: { tipo: 'nDias', dia: 10, meses: 2, fecha: 25, dias: 30, diaSemana: 5 }, ajuste: 'adiar',
+  });
+  const { y, m } = parseData(hojeStr);
+  const ini2 = dataNoMes(y, m - 2, 1);
+  // Plantão fixo: toda terça à noite no Hospital Aurora
+  criarRecorrencia(st, { servicoId: hsp.id, periodo: 'noite', padrao: 'semanal', intervalo: 1, diasSemana: [2], dataInicio: ini2 }, hojeStr);
+  // Avulsos nos últimos meses e no mês atual
+  const avulsos = [
+    [-2, 7, stp, '24h'], [-2, 14, prt, 'noite'], [-2, 21, stp, 'dia'], [-2, 28, prt, 'noite'],
+    [-1, 5, stp, 'dia'], [-1, 12, prt, 'noite'], [-1, 18, stp, '24h'], [-1, 26, prt, 'noite'], [-1, 28, stp, 'dia'],
+    [0, 3, stp, 'dia'], [0, 6, prt, 'noite'], [0, 13, stp, '24h'], [0, 19, prt, 'noite'], [0, 26, stp, 'dia'], [0, 27, hsp, 'dia'],
+    [1, 4, prt, 'noite'], [1, 10, stp, 'dia'],
+  ];
+  for (const [dm, d, s, per] of avulsos) {
+    salvarPlantao(st, { servicoId: s.id, data: dataNoMes(y, m + dm, d), periodo: per });
+  }
+  // Plantões passados viram "realizado"; pagamentos antigos, recebidos (deixa um vencido).
+  for (const p of st.plantoes) if (p.data < hojeStr) p.status = 'realizado';
+  const lotesPassados = new Map();
+  for (const p of st.plantoes) {
+    if (p.dataPagamento < hojeStr) {
+      const id = `${p.servicoId}|${p.dataPagamento}`;
+      lotesPassados.set(id, (lotesPassados.get(id) || 0) + p.valor);
+    }
+  }
+  const ids = [...lotesPassados.keys()].sort((a, b) => (a.split('|')[1] < b.split('|')[1] ? -1 : 1));
+  const deixarVencido = ids.reverse().find((id) => id.startsWith(prt.id));
+  for (const [id, v] of lotesPassados) if (id !== deixarVencido) marcarRecebido(st, id, v, id.split('|')[1]);
+  st.ajustes.ultimoServico = hsp.id;
+  return st;
+}
+
+// ---------- Persistência ----------
+
+function ler() {
+  try {
+    const txt = globalThis.localStorage && globalThis.localStorage.getItem(CHAVE);
+    if (!txt) return null;
+    const st = JSON.parse(txt);
+    const base = estadoVazio();
+    return migrar({ ...base, ...st, ajustes: { ...base.ajustes, ...(st.ajustes || {}) } });
+  } catch (e) {
+    return null;
+  }
+}
+
+export const store = {
+  state: estadoVazio(),
+  ouvintes: new Set(),
+  semArmazenamento: false,
+
+  carregar() {
+    const st = ler();
+    if (st) this.state = st;
+    try {
+      globalThis.localStorage.setItem(CHAVE + ':teste', '1');
+      globalThis.localStorage.removeItem(CHAVE + ':teste');
+    } catch (e) {
+      this.semArmazenamento = true;
+    }
+    if (this.state.iniciado && gerarOcorrencias(this.state)) this.gravar();
+    return this.state;
+  },
+
+  gravar() {
+    try {
+      globalThis.localStorage.setItem(CHAVE, JSON.stringify(this.state));
+    } catch (e) {
+      this.semArmazenamento = true;
+    }
+  },
+
+  // Aplica uma mudança, grava e redesenha.
+  mudar(fn) {
+    const r = fn(this.state);
+    this.gravar();
+    for (const f of this.ouvintes) f();
+    return r;
+  },
+
+  substituir(novo) {
+    this.state = novo;
+    gerarOcorrencias(this.state);
+    this.gravar();
+    for (const f of this.ouvintes) f();
+  },
+};
+
+export { chaveMes };

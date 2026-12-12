@@ -1,0 +1,52 @@
+# App de Plantões
+
+App pessoal para organizar plantões médicos: calendário com faixas de DIA e NOITE, uma cor por serviço (hospital), valor de cada plantão e data provável de pagamento, para saber quanto entra em cada mês.
+
+Esta é a versão 1, para a web (PWA instalável no celular). A ideia é depois portar para Android nativo.
+
+## Telas
+
+- Calendário: resumo do mês (a receber, recebido, vencido, previsto, produzido, plantões e horas), grade com faixas DIA/NOITE, bolinhas por serviço, `$` nos dias de pagamento, feriados sublinhados, legenda que liga e desliga serviços. Deslize para trocar de mês. Segure uma faixa para lançar um plantão rápido com o último serviço usado.
+- Dia: plantões do dia separados em DIA e NOITE, com horário, valor, data de pagamento e status.
+- Plantão: novo e edição. Serviço, período (dia, noite, 24 h, personalizado), valor sugerido editável, data de pagamento calculada, status, aviso de conflito, duplicar, excluir e Repetir (plantão fixo semanal, por ciclo como 12x36, ou mensal). Mudanças em plantão fixo perguntam: só este, este e os próximos, ou todos.
+- Recebimentos: total bruto ou líquido do mês, pagamentos agrupados por serviço e data, "Marcar recebido" (com o valor real que caiu), pendências vencidas, produzido por serviço e projeção de 6 meses.
+- Serviços: lista, plantões fixos (pausar, retomar, encerrar) e arquivados.
+- Serviço: nome, sigla, cor, local, tipo de pagamento, valores, desconto, regra de pagamento e ajuste de dia útil. Ao mudar a regra, oferece recalcular os plantões ainda não pagos.
+- Ajustes: horários padrão, primeiro dia da semana, backup (exportar e importar JSON), feriados municipais, apagar dados.
+
+## Regras de pagamento
+
+1. Dia fixo do mês seguinte.
+2. Dia fixo, N meses depois.
+3. Fechamento + dia fixo (plantões até o dia de fechamento entram no ciclo do mês; depois dele, no ciclo seguinte).
+4. N dias após o plantão.
+5. Semanal (um dia da semana, na semana seguinte).
+
+Se a data cair em fim de semana ou feriado, o serviço pode manter, antecipar ou adiar. Feriados nacionais (incluindo Carnaval, Sexta-feira Santa e Corpus Christi) são calculados; municipais entram em Ajustes.
+
+## Escolhas técnicas
+
+- HTML, CSS e JavaScript puros (módulos ES), sem etapa de build e sem dependências em produção. Fácil de abrir, hospedar e depois portar.
+- Dados no próprio aparelho (`localStorage`, chave `app-plantoes:v1`). Nada vai para servidor. Backup manual em JSON.
+- Datas sempre como texto `AAAA-MM-DD` no horário local, para não haver erro de fuso.
+- Lógica (regras, recorrência, cálculos, estado) em funções puras testadas com o executor de testes do próprio Node.
+- Fontes Inter e JetBrains Mono embutidas (licença SIL OFL, em `fonts/`).
+- Service worker para abrir sem internet quando o app é servido por HTTPS.
+
+## Rodar
+
+```
+npm run serve        # abre em http://localhost:8080
+npm test             # testes (Node 20 ou mais novo)
+```
+
+## Estrutura
+
+```
+index.html, manifest.webmanifest, sw.js
+css/app.css
+js/util.js, feriados.js, regras.js, recorrencia.js, calculos.js, store.js
+js/ui.js, app.js
+js/views/  calendario, dia, plantao, recebimentos, servicos, servico, ajustes, inicio
+tests/
+```

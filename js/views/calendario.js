@@ -1,0 +1,215 @@
+// Tela principal: resumo do mês, calendário com faixas DIA/NOITE e legenda.
+
+import { store, salvarPlantao, servicoPorId, excluirPlantao } from '../store.js';
+import { resumoMes, lotes, faixaDoPlantao, contaNoTotal, mapaServicos } from '../calculos.js';
+import { nomeFeriado } from '../feriados.js';
+import { parseData, ymd, inicioSemana, difDias, diasNoMes, somaDias, somaMesChave, chaveMes, SEMANA_CURTA, MESES, reais, reaisCurto, esc, dataBR } from '../util.js';
+import { ICONES, CIRCUITO, bolinha, barraInferior, aviso } from '../ui.js';
+
+function mesDaRota(ctx) {
+  return /^\d{4}-\d{2}$/.test(ctx.rota.arg) ? ctx.rota.arg : ctx.mesAtual;
+}
+
+export function blocoResumo(r, titulo, modo = 'bruto') {
+  const a = r.aReceber;
+  const [int, dec] = reais(a.total).split(',');
+  const pedaco = (v, cor) => (v > 0 ? `<span style="flex:${v};background:${cor}"></span>` : '');
+  const barra = a.total > 0
+    ? pedaco(a.recebido, 'var(--verde)') + pedaco(a.vencido, 'var(--erro)') + pedaco(a.previsto, 'var(--trilha2)')
+    : '<span style="flex:1;background:var(--trilha)"></span>';
+  return `<section class="chip" aria-label="${esc(titulo)}">
+    <div class="pinos" aria-hidden="true"></div>
+    <div class="borda"><div class="miolo">
+      <div style="display:flex;justify-content:space-between"><span class="rotulo">${esc(titulo)}</span><span class="rotulo">${modo === 'liquido' ? 'LÍQUIDO' : 'BRUTO'}</span></div>
+      <div class="total">${esc(int)}<small>,${esc(dec)}</small></div>
+      <div class="barra" aria-hidden="true">${barra}</div>
+      <div class="legendas">
+        <span>${reaisCurto(a.recebido)} recebido</span>
+        ${a.vencido > 0 ? `<span class="venc">${reaisCurto(a.vencido)} vencido</span>` : ''}
+        <span>${reaisCurto(a.previsto)} previsto</span>
+      </div>
+      <div class="tracejado" aria-hidden="true"></div>
+      <div class="trio">
+        <div><span class="rotulo">PRODUZIDO</span><b>${reaisCurto(r.produzido)}</b></div>
+        <div><span class="rotulo">PLANTÕES</span><b>${r.plantoes}</b></div>
+        <div><span class="rotulo">HORAS</span><b>${Number(r.horas.toFixed(1)).toLocaleString('pt-BR')} h</b></div>
+      </div>
+    </div></div>
+    <div class="pinos" aria-hidden="true"></div>
+  </section>`;
+}
+
+function bolinhasFaixa(lista) {
+  const max = 3;
+  const vis = lista.slice(0, max).map((c) => bolinha(c)).join('');
+  return vis + (lista.length > max ? `<span class="mais">+${lista.length - max}</span>` : '');
+}
+
+export function render(ctx) {
+  const { st } = ctx;
+  const chave = mesDaRota(ctx);
+  const [y, m] = chave.split('-').map(Number);
+  const primeiro = ymd(y, m, 1);
+  const semanaComeca = Number(st.ajustes.semanaComeca) || 0;
+  const inicio = inicioSemana(primeiro, semanaComeca);
+  const semanas = Math.ceil((difDias(inicio, primeiro) + diasNoMes(y, m)) / 7);
+
+  const ocultos = new Set(st.ajustes.ocultos || []);
+  const servs = mapaServicos(st);
+  const porDia = new Map();
+  for (const p of st.plantoes) {
+    if (!contaNoTotal(p) || ocultos.has(p.servicoId)) continue;
+    if (!porDia.has(p.data)) porDia.set(p.data, []);
+    porDia.get(p.data).push(p);
+  }
+  const diasPagamento = new Set(lotes(st, ctx.hoje).filter((l) => !ocultos.has(l.servicoId)).map((l) => l.data));
+
+  const cab = [];
+  for (let i = 0; i < 7; i++) cab.push(`<span>${SEMANA_CURTA[(semanaComeca + i) % 7]}</span>`);
+
+  const celulas = [];
+  for (let i = 0; i < semanas * 7; i++) {
+    const d = somaDias(inicio, i);
+    const { d: num } = parseData(d);
+    const fora = chaveMes(d) !== chave;
+    const lista = (porDia.get(d) || []).slice().sort((a, b) => (a.inicio || '').localeCompare(b.inicio || ''));
+    const dia = [], noite = [];
+    let cor24 = null;
+    for (const p of lista) {
+      const cor = (servs.get(p.servicoId) || {}).cor || '#8FB8A5';
+      const f = faixaDoPlantao(p, st.ajustes);
+      if (f === '24h') { dia.push(cor); noite.push(cor); cor24 = cor24 || cor; }
+      else if (f === 'dia') dia.push(cor);
+      else noite.push(cor);
+    }
+    const fer = nomeFeriado(d, st.feriadosExtras);
+    const pg = diasPagamento.has(d);
+    const descr = [`${num} de ${MESES[parseData(d).m - 1]}`];
+    if (lista.length) descr.push(`${lista.length} ${lista.length === 1 ? 'plantão' : 'plantões'}`);
+    if (fer) descr.push(`feriado: ${fer}`);
+    if (pg) descr.push('dia de pagamento');
+    if (d === ctx.hoje) descr.push('hoje');
+    celulas.push(`<a class="dia${fora ? ' fora' : ''}${d === ctx.hoje ? ' hoje' : ''}" href="#dia-${d}" data-data="${d}" aria-label="${esc(descr.join(', '))}">
+      <span class="num"><span class="${fer ? 'fer' : ''}">${num}</span>${pg ? '<span class="pg">$</span>' : ''}</span>
+      <span class="faixa d" data-faixa="dia">${bolinhasFaixa(dia)}<span class="ic">${ICONES.solMini}</span></span>
+      <span class="faixa n" data-faixa="noite">${bolinhasFaixa(noite)}<span class="ic">${ICONES.luaMini}</span></span>
+      ${cor24 ? `<span class="liga" style="left:8px;background:${esc(cor24)}" aria-hidden="true"></span>` : ''}
+    </a>`);
+  }
+
+  const ativos = st.servicos.filter((s) => s.ativo !== false);
+  const legenda = ativos.map((s) => `<button type="button" class="serv-chip" data-alternar="${esc(s.id)}" aria-pressed="${!ocultos.has(s.id)}">
+      ${bolinha(s.cor)}<b>${esc(s.sigla || '?')}</b><span class="sec">${esc(s.nome)}</span></button>`).join('');
+
+  const r = resumoMes(st, chave, ctx.hoje);
+  const ehAtual = chave === ctx.mesAtual;
+  const diaNovo = ehAtual ? ctx.hoje : primeiro;
+
+  return `<div class="app">
+    ${CIRCUITO}
+    <header class="topo">
+      <div class="marca">${ICONES.chip}<div><b>PLANTÕES</b><small>ESCALA · RECEBIMENTOS</small></div></div>
+      <a class="etiqueta-alvo" href="#calendario-${ctx.mesAtual}" aria-label="Ir para o mês atual"><span class="etiqueta">HOJE</span></a>
+    </header>
+    <div class="navmes">
+      <a class="btn-icone" href="#calendario-${somaMesChave(chave, -1)}" aria-label="Mês anterior">${ICONES.voltar}</a>
+      <div class="titulo" aria-live="polite">${MESES[m - 1].toUpperCase()} <span>${y}</span></div>
+      <a class="btn-icone" href="#calendario-${somaMesChave(chave, 1)}" aria-label="Próximo mês">${ICONES.avancar}</a>
+    </div>
+    ${st.exemplo ? `<div class="dica" style="padding-top:0;padding-bottom:8px">Você está vendo dados de exemplo. Para começar do zero, vá em Ajustes.</div>` : ''}
+    ${blocoResumo(r, `A RECEBER EM ${MESES[m - 1].toUpperCase()}`)}
+    <section class="cal" aria-label="Calendário de ${MESES[m - 1]} de ${y}">
+      <div class="semana" aria-hidden="true">${cab.join('')}</div>
+      <div class="grade">${celulas.join('')}</div>
+    </section>
+    <section class="legenda" aria-label="Legenda">
+      ${legenda ? `<div class="servs">${legenda}</div>` : `<a class="vazio" href="#servico-novo">${ICONES.mais} Cadastrar o primeiro serviço</a>`}
+      <div class="simbolos">
+        <span><span style="color:var(--rotulo)">${ICONES.sol}</span> DIA</span>
+        <span><span style="color:var(--rotulo)">${ICONES.lua}</span> NOITE</span>
+        <span><span aria-hidden="true" style="display:inline-block;width:2px;height:11px;background:var(--sec)"></span> 24H</span>
+        <span><span aria-hidden="true" style="font-weight:700;color:var(--verde)">$</span> PAGAMENTO</span>
+        <span><span aria-hidden="true" style="color:var(--texto);text-decoration:underline dashed;text-underline-offset:3px">15</span> FERIADO</span>
+      </div>
+    </section>
+    <p class="dica">Toque num dia para ver os plantões. Segure a faixa de dia ou de noite para lançar um plantão rápido.</p>
+    ${barraInferior('calendario', `#novo-${diaNovo}`)}
+  </div>`;
+}
+
+export function ligar(raiz, ctx) {
+  const chave = mesDaRota(ctx);
+
+  raiz.querySelectorAll('[data-alternar]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.alternar;
+    store.mudar((st) => {
+      const o = new Set(st.ajustes.ocultos || []);
+      if (o.has(id)) o.delete(id); else o.add(id);
+      st.ajustes.ocultos = [...o];
+    });
+  }));
+
+  // Segurar uma faixa: lançamento rápido com o último serviço usado.
+  let timer = null, alvo = null, segurou = false, x0 = 0, y0 = 0;
+  const cancelar = () => {
+    clearTimeout(timer);
+    timer = null;
+    if (alvo) alvo.classList.remove('press');
+    alvo = null;
+  };
+  const grade = raiz.querySelector('.grade');
+  grade.addEventListener('pointerdown', (e) => {
+    const faixa = e.target.closest('[data-faixa]');
+    if (!faixa) return;
+    segurou = false;
+    alvo = faixa;
+    x0 = e.clientX; y0 = e.clientY;
+    faixa.classList.add('press');
+    timer = setTimeout(() => {
+      segurou = true;
+      const data = faixa.closest('[data-data]').dataset.data;
+      const periodo = faixa.dataset.faixa;
+      cancelar();
+      lancamentoRapido(data, periodo);
+    }, 550);
+  });
+  grade.addEventListener('pointermove', (e) => {
+    if (timer && (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10)) cancelar();
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => grade.addEventListener(ev, cancelar));
+  grade.addEventListener('contextmenu', (e) => e.preventDefault());
+  grade.addEventListener('click', (e) => {
+    if (segurou) { e.preventDefault(); segurou = false; }
+  });
+
+  // Deslizar para trocar de mês.
+  const cal = raiz.querySelector('.cal');
+  let tx = null, ty = null;
+  cal.addEventListener('touchstart', (e) => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
+  cal.addEventListener('touchend', (e) => {
+    if (tx === null) return;
+    const dx = e.changedTouches[0].clientX - tx;
+    const dy = e.changedTouches[0].clientY - ty;
+    tx = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && !segurou) {
+      location.hash = `#calendario-${somaMesChave(chave, dx < 0 ? 1 : -1)}`;
+    }
+  }, { passive: true });
+}
+
+function lancamentoRapido(data, periodo) {
+  const st = store.state;
+  let sid = st.ajustes.ultimoServico;
+  let s = sid && servicoPorId(st, sid);
+  if (!s || s.ativo === false) s = st.servicos.find((x) => x.ativo !== false);
+  if (!s) {
+    location.hash = '#servico-novo';
+    return;
+  }
+  const p = store.mudar((stt) => salvarPlantao(stt, { servicoId: s.id, data, periodo }));
+  if (navigator.vibrate) navigator.vibrate(20);
+  aviso(`${s.sigla} ${periodo === 'dia' ? 'dia' : 'noite'} em ${dataBR(data).slice(0, 5)} · ${reaisCurto(p.valor)}`, {
+    texto: 'DESFAZER',
+    fazer: () => store.mudar((stt) => excluirPlantao(stt, p.id)),
+  });
+}

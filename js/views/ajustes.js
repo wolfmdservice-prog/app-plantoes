@@ -33,7 +33,7 @@ export function render(ctx) {
         <div class="temas" role="radiogroup" aria-label="Visual do app">${TEMAS.map((t) => `<button type="button" class="tema-op" role="radio" data-tema="${t.id}" aria-checked="${(a.tema || 'circuito') === t.id}">
           <span class="amostra" aria-hidden="true">${t.cores.map((c) => `<span style="background:${c}"></span>`).join('')}</span>
           <b>${esc(t.nome)}</b><small>${esc(t.desc)}</small></button>`).join('')}</div>
-        <span class="peq sec">Muda só as cores. Telas, botões e funções continuam iguais.</span>
+        <span class="peq sec">Muda só a aparência. Telas, botões e funções continuam os mesmos.</span>
       </section>
 
       <section class="secao">

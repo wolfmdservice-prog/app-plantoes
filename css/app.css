@@ -33,7 +33,7 @@
   --fora: #0F2A1F;
   --barra: #070C0A;
   --toast: #0E1A15;
-  --perigo-borda: var(--perigo-borda);
+  --perigo-borda: #5a2a26;
   --amarelo: #FFD54F;
   --amarelo-borda: #6b5410;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
@@ -345,7 +345,7 @@ textarea.entrada { min-height: 70px; resize: vertical; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
-/* ---------- Visuais (Ajustes › Visual). Só cores mudam; tamanhos e posições são os mesmos. ---------- */
+/* ---------- Visuais (Ajustes › Visual): cores de cada visual. O Circuito é o :root acima. ---------- */
 html[data-tema="claro"] {
   color-scheme: light;
   --fundo: #F3F6F5; --cartao: #FFFFFF; --cartao2: #EAF2EE; --noite: #E4EBE8;
@@ -384,3 +384,140 @@ html[data-tema="grafite"] {
 .tema-op .amostra span { flex: 1; }
 .tema-op b { font-size: 13px; }
 .tema-op small { color: var(--sec); font-size: 11px; }
+
+/* ---------- Visuais: forma de cada um. Só aparência; nada aqui esconde ou move um controle de lugar na tela. ---------- */
+
+/* Comum aos quatro: sem a grade e o desenho de circuito, sem cantos chanfrados. */
+html[data-tema] { --chanfro: none; --chanfro-p: none; }
+html[data-tema] .app { background-image: none; }
+html[data-tema] .circuito, html[data-tema] .chip .pinos { display: none; }
+html[data-tema] .chip .borda { background: none; padding: 0; }
+html[data-tema] .total { text-shadow: none; }
+html[data-tema] .bol { box-shadow: none; }
+html[data-tema] .faixa.n { border-top: 0; }
+html[data-tema] .btn { clip-path: none; }
+html[data-tema] .nav a.mais-btn { clip-path: none; }
+
+/* PAPEL (claro): tudo em Inter, cartões soltos com sombra leve, cantos redondos, sem contornos. */
+html[data-tema="claro"] { --mono: Inter, system-ui, sans-serif; --sombra: 0 1px 2px rgba(16, 35, 27, 0.06), 0 4px 14px rgba(16, 35, 27, 0.06); }
+html[data-tema="claro"] .rotulo, html[data-tema="claro"] .cal .semana, html[data-tema="claro"] .simbolos { letter-spacing: 0.04em; }
+html[data-tema="claro"] .navmes .titulo, html[data-tema="claro"] .topo h1, html[data-tema="claro"] .marca b, html[data-tema="claro"] .cab-secao h2 { letter-spacing: 0.02em; }
+html[data-tema="claro"] .chip .miolo { padding: 18px; border-radius: 18px; box-shadow: var(--sombra); }
+html[data-tema="claro"] .chip { margin-top: 6px; }
+html[data-tema="claro"] .total { color: var(--texto); font-weight: 600; font-size: 36px; }
+html[data-tema="claro"] .barra { height: 6px; border-radius: 3px; overflow: hidden; }
+html[data-tema="claro"] .tracejado { border-top-style: solid; border-color: var(--trilha); }
+html[data-tema="claro"] .dia { border-color: transparent; border-radius: 12px; box-shadow: var(--sombra); }
+html[data-tema="claro"] .dia.fora { border-color: transparent; box-shadow: none; }
+html[data-tema="claro"] .dia.hoje { border-color: var(--verde); box-shadow: 0 0 0 1px var(--verde); }
+html[data-tema="claro"] .faixa.d { background: transparent; }
+html[data-tema="claro"] .cartao, html[data-tema="claro"] .lote, html[data-tema="claro"] .interruptor, html[data-tema="claro"] .tabela,
+html[data-tema="claro"] .pagto, html[data-tema="claro"] .tema-op, html[data-tema="claro"] .servs-form button {
+  border-color: transparent; border-radius: 14px; box-shadow: var(--sombra);
+}
+html[data-tema="claro"] .tema-op[aria-checked="true"] { border-color: var(--verde); }
+html[data-tema="claro"] .cartao.lateral { border-left-width: 4px; }
+html[data-tema="claro"] .rapido { border: 0; border-radius: 14px; background: var(--cartao2); }
+html[data-tema="claro"] .seg button, html[data-tema="claro"] .opc, html[data-tema="claro"] .serv-chip, html[data-tema="claro"] .entrada,
+html[data-tema="claro"] .vazio, html[data-tema="claro"] .etiqueta, html[data-tema="claro"] .aviso, html[data-tema="claro"] .alerta-box,
+html[data-tema="claro"] .caixa-rep, html[data-tema="claro"] .btn, html[data-tema="claro"] .toast { border-radius: 12px; }
+html[data-tema="claro"] .nav { background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(8px); border-top-color: var(--trilha); }
+html[data-tema="claro"] .nav a.mais-btn { border-radius: 50%; box-shadow: 0 4px 14px rgba(0, 135, 90, 0.3); }
+html[data-tema="claro"] .dialogo { border-radius: 20px 20px 0 0; border: 0; }
+html[data-tema="claro"] .toast { box-shadow: 0 6px 24px rgba(16, 35, 27, 0.14); }
+html[data-tema="claro"] .barras .b, html[data-tema="claro"] .barras .atual .b { border-radius: 6px 6px 0 0; box-shadow: none; }
+
+/* NOTURNO (azul): formas de pílula, número grande e fino, barra de navegação flutuante. */
+html[data-tema="azul"] { --mono: Inter, system-ui, sans-serif; }
+html[data-tema="azul"] .app { background-image: radial-gradient(ellipse 120% 40% at 50% 0, rgba(79, 195, 247, 0.09), transparent 70%); }
+html[data-tema="azul"] .rotulo, html[data-tema="azul"] .cal .semana { letter-spacing: 0.06em; }
+html[data-tema="azul"] .chip .miolo { padding: 18px 20px; border-radius: 26px; border: 1px solid var(--trilha); background: linear-gradient(160deg, var(--cartao2), var(--cartao)); }
+html[data-tema="azul"] .total { font-size: 42px; font-weight: 400; letter-spacing: -0.02em; color: var(--texto); }
+html[data-tema="azul"] .total small { color: var(--verde); }
+html[data-tema="azul"] .barra { height: 5px; border-radius: 3px; overflow: hidden; gap: 3px; }
+html[data-tema="azul"] .tracejado { border: 0; }
+html[data-tema="azul"] .grade { gap: 6px; }
+html[data-tema="azul"] .dia { border-color: transparent; border-radius: 16px; }
+html[data-tema="azul"] .dia.fora { border-color: transparent; }
+html[data-tema="azul"] .dia.hoje { border-color: var(--verde); box-shadow: 0 0 0 1px var(--verde); }
+html[data-tema="azul"] .dia .num { padding-left: 8px; }
+html[data-tema="azul"] .btn, html[data-tema="azul"] .seg button, html[data-tema="azul"] .opc, html[data-tema="azul"] .serv-chip,
+html[data-tema="azul"] .etiqueta, html[data-tema="azul"] .status, html[data-tema="azul"] .contador button, html[data-tema="azul"] .toast { border-radius: 999px; }
+html[data-tema="azul"] .status { padding: 3px 9px; }
+html[data-tema="azul"] .cartao, html[data-tema="azul"] .lote, html[data-tema="azul"] .interruptor, html[data-tema="azul"] .tabela,
+html[data-tema="azul"] .entrada, html[data-tema="azul"] .pagto, html[data-tema="azul"] .rapido, html[data-tema="azul"] .vazio,
+html[data-tema="azul"] .servs-form button, html[data-tema="azul"] .tema-op, html[data-tema="azul"] .aviso, html[data-tema="azul"] .alerta-box,
+html[data-tema="azul"] .caixa-rep { border-radius: 20px; }
+html[data-tema="azul"] .rapido { border-style: solid; border-color: var(--trilha); }
+html[data-tema="azul"] .nav {
+  bottom: calc(10px + env(safe-area-inset-bottom)); width: calc(100% - 24px); max-width: 496px;
+  height: 64px; padding: 0 6px; border: 1px solid var(--trilha); border-radius: 32px;
+  background: rgba(11, 20, 32, 0.9); backdrop-filter: blur(10px);
+}
+html[data-tema="azul"] .nav a.mais-btn { width: 48px; height: 48px; margin-top: 0; border-radius: 50%; }
+html[data-tema="azul"] .rodape-form { bottom: calc(80px + env(safe-area-inset-bottom)); }
+html[data-tema="azul"] .toast { bottom: calc(88px + env(safe-area-inset-bottom)); }
+html[data-tema="azul"] .dialogo { border-radius: 26px 26px 0 0; }
+html[data-tema="azul"] .barras .b { border-radius: 8px; }
+
+/* TERMINAL (âmbar): tudo em fonte mono, cantos retos, linhas pontilhadas, marcas quadradas e o dia de hoje invertido. */
+html[data-tema="ambar"] { --sans: var(--mono); }
+html[data-tema="ambar"] body { font-size: 14px; }
+html[data-tema="ambar"] .app { background-image: repeating-linear-gradient(0deg, rgba(255, 179, 0, 0.025) 0 1px, transparent 1px 3px); }
+html[data-tema="ambar"] .chip .miolo { border: 1px solid var(--trilha2); background: var(--cartao); }
+html[data-tema="ambar"] .total::before { content: '> '; color: var(--apagado); font-size: 22px; vertical-align: middle; }
+html[data-tema="ambar"] .tracejado { border-top-style: dotted; }
+html[data-tema="ambar"] .dia, html[data-tema="ambar"] .cartao, html[data-tema="ambar"] .lote, html[data-tema="ambar"] .interruptor,
+html[data-tema="ambar"] .tabela, html[data-tema="ambar"] .entrada, html[data-tema="ambar"] .pagto, html[data-tema="ambar"] .rapido,
+html[data-tema="ambar"] .vazio, html[data-tema="ambar"] .seg button, html[data-tema="ambar"] .opc, html[data-tema="ambar"] .serv-chip,
+html[data-tema="ambar"] .etiqueta, html[data-tema="ambar"] .status, html[data-tema="ambar"] .btn, html[data-tema="ambar"] .servs-form button,
+html[data-tema="ambar"] .tema-op, html[data-tema="ambar"] .aviso, html[data-tema="ambar"] .alerta-box, html[data-tema="ambar"] .caixa-rep,
+html[data-tema="ambar"] .contador button, html[data-tema="ambar"] .toast, html[data-tema="ambar"] .interruptor button[role="switch"],
+html[data-tema="ambar"] .interruptor button[role="switch"]::after, html[data-tema="ambar"] .bol, html[data-tema="ambar"] .alerta-box .ex { border-radius: 0; }
+html[data-tema="ambar"] .rapido, html[data-tema="ambar"] .vazio, html[data-tema="ambar"] .caixa-rep { border-style: dotted; }
+html[data-tema="ambar"] .faixa.n { border-top: 1px dotted var(--trilha2); }
+html[data-tema="ambar"] .dia.hoje { box-shadow: none; }
+html[data-tema="ambar"] .dia.hoje .num { background: var(--verde); color: var(--fundo); }
+html[data-tema="ambar"] .dia.hoje .num .pg { color: var(--fundo); }
+html[data-tema="ambar"] .btn:not(.peq)::before { content: '[ '; }
+html[data-tema="ambar"] .btn:not(.peq)::after { content: ' ]'; }
+html[data-tema="ambar"] .cab-secao h2::before { content: '// '; color: var(--apagado); }
+html[data-tema="ambar"] .cab-secao .linha { height: 0; border-top: 1px dotted var(--trilha2); background: none; }
+html[data-tema="ambar"] .nav { border-top: 1px solid var(--trilha2); }
+html[data-tema="ambar"] .nav a[aria-current="page"] { background: rgba(var(--verde-rgb), 0.1); }
+html[data-tema="ambar"] .toast { box-shadow: none; }
+
+/* EDITORIAL (grafite): sem caixas, só linhas finas; números e títulos em serifa; botão principal em branco e preto. */
+html[data-tema="grafite"] { --mono: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
+html[data-tema="grafite"] .chip { margin: 6px 20px 0; }
+html[data-tema="grafite"] .chip .miolo { background: none; padding: 4px 0 16px; border-bottom: 1px solid var(--trilha2); }
+html[data-tema="grafite"] .total { font-size: 46px; font-weight: 400; color: var(--texto); }
+html[data-tema="grafite"] .total small { color: var(--sec); }
+html[data-tema="grafite"] .barra { height: 2px; }
+html[data-tema="grafite"] .tracejado { border-top: 1px solid var(--trilha); }
+html[data-tema="grafite"] .cab-secao h2 { color: var(--texto); font-style: italic; font-weight: 400; font-size: 15px; letter-spacing: 0.02em; }
+html[data-tema="grafite"] .grade { gap: 0; border-top: 1px solid var(--trilha); border-left: 1px solid var(--trilha); }
+html[data-tema="grafite"] .dia, html[data-tema="grafite"] .dia.fora { border: 0; border-right: 1px solid var(--trilha); border-bottom: 1px solid var(--trilha); border-radius: 0; background: transparent; }
+html[data-tema="grafite"] .dia.hoje { box-shadow: inset 0 0 0 1px var(--verde); }
+html[data-tema="grafite"] .faixa.d { background: transparent; }
+html[data-tema="grafite"] .faixa.n { background: rgba(255, 255, 255, 0.025); }
+html[data-tema="grafite"] .cartao, html[data-tema="grafite"] .lote {
+  background: transparent; border: 0; border-bottom: 1px solid var(--trilha); border-radius: 0; padding-left: 2px; padding-right: 2px;
+}
+html[data-tema="grafite"] .cartao.lateral { border-left: 3px solid; padding-left: 12px; }
+html[data-tema="grafite"] .interruptor, html[data-tema="grafite"] .pagto, html[data-tema="grafite"] .tabela, html[data-tema="grafite"] .rapido,
+html[data-tema="grafite"] .tema-op, html[data-tema="grafite"] .servs-form button, html[data-tema="grafite"] .caixa-rep { background: transparent; border-radius: 2px; }
+html[data-tema="grafite"] .rapido, html[data-tema="grafite"] .caixa-rep { border-style: solid; border-color: var(--trilha); }
+html[data-tema="grafite"] .entrada { background: transparent; border: 0; border-bottom: 1px solid var(--trilha2); border-radius: 0; padding-left: 2px; }
+html[data-tema="grafite"] .entrada:focus { box-shadow: 0 1px 0 0 var(--verde); }
+html[data-tema="grafite"] .seg button, html[data-tema="grafite"] .opc, html[data-tema="grafite"] .serv-chip, html[data-tema="grafite"] .etiqueta,
+html[data-tema="grafite"] .vazio, html[data-tema="grafite"] .contador button { background: transparent; border-radius: 2px; }
+html[data-tema="grafite"] .status { border: 0; padding: 0; font-style: italic; letter-spacing: 0.04em; }
+html[data-tema="grafite"] .btn { border-radius: 2px; background: var(--texto); color: var(--fundo); }
+html[data-tema="grafite"] .btn.sec2 { background: transparent; color: var(--texto); border-color: var(--trilha2); }
+html[data-tema="grafite"] .btn.perigo { background: transparent; color: var(--alerta); }
+html[data-tema="grafite"] .nav { background: var(--fundo); }
+html[data-tema="grafite"] .nav a.mais-btn { width: 46px; height: 46px; margin-top: 0; border-radius: 50%; background: var(--texto); color: var(--fundo); }
+html[data-tema="grafite"] .barras .b { border: 0; background: var(--trilha2); }
+html[data-tema="grafite"] .barras .atual .b { background: var(--texto); box-shadow: none; }
+html[data-tema="claro"] input[type="date"].entrada, html[data-tema="claro"] input[type="time"].entrada { color-scheme: light; }

@@ -33,10 +33,10 @@ export const CIRCUITO = `<svg class="circuito" aria-hidden="true" width="210" he
 // Visuais do app (Ajustes › Visual). Só as cores mudam.
 export const TEMAS = [
   { id: 'circuito', nome: 'Circuito', desc: 'Escuro, verde neon (padrão)', cores: ['#050807', '#0B1210', '#00E676', '#D7F5E6'] },
-  { id: 'claro', nome: 'Clínico claro', desc: 'Fundo claro, bom no sol', cores: ['#F3F6F5', '#FFFFFF', '#00875A', '#10231B'] },
-  { id: 'azul', nome: 'Azul noturno', desc: 'Escuro, azul suave', cores: ['#050A12', '#0B1420', '#4FC3F7', '#DCEBF7'] },
-  { id: 'ambar', nome: 'Âmbar', desc: 'Escuro, âmbar quente', cores: ['#0A0704', '#140E07', '#FFB300', '#F7EBD3'] },
-  { id: 'grafite', nome: 'Grafite', desc: 'Cinza neutro, discreto', cores: ['#0C0C0E', '#151518', '#8AB4F8', '#E8EAED'] },
+  { id: 'claro', nome: 'Papel', desc: 'Claro, cartões soltos e redondos', cores: ['#F3F6F5', '#FFFFFF', '#00875A', '#10231B'] },
+  { id: 'azul', nome: 'Noturno', desc: 'Azul, formas de pílula, barra flutuante', cores: ['#050A12', '#0B1420', '#4FC3F7', '#DCEBF7'] },
+  { id: 'ambar', nome: 'Terminal', desc: 'Âmbar, tudo mono, cantos retos', cores: ['#0A0704', '#140E07', '#FFB300', '#F7EBD3'] },
+  { id: 'grafite', nome: 'Editorial', desc: 'Grafite, só linhas finas, serifa', cores: ['#0C0C0E', '#151518', '#8AB4F8', '#E8EAED'] },
 ];
 
 export function aplicarTema(id) {

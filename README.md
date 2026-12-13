@@ -12,7 +12,7 @@ Esta é a versão 1, para a web (PWA instalável no celular). A ideia é depois 
 - Recebimentos: total bruto ou líquido do mês, pagamentos agrupados por serviço e data, "Marcar recebido" (fica registrado o valor que você digita, e esse valor passa a valer nos totais; opcionalmente registra a diferença do previsto, com motivo), pendências vencidas, produzido por serviço, projeção de 6 meses, total do ano por serviço (produzido, recebido e a receber, para o imposto de renda) e relatório do mês em planilha (.csv).
 - Serviços: lista, plantões fixos (pausar, retomar, encerrar) e arquivados.
 - Serviço: nome, sigla, cor, local, tipo de pagamento (PJ, Dividendos da Sociedade Médica, Cooperativa, RPA, CLT ou Outro), valores, desconto, regra de pagamento e ajuste de dia útil. Ao mudar a regra, oferece recalcular os plantões ainda não pagos.
-- Ajustes: visual (5 opções de cores: Circuito, Clínico claro, Azul noturno, Âmbar e Grafite; só muda as cores), horários padrão, unir dia + noite em 24h (liga e desliga), primeiro dia da semana, backup (exportar e importar JSON), exportar plantões para o Google Agenda (.ics), feriados municipais, apagar dados.
+- Ajustes: visual (Circuito, o original, e 4 alternativas minimalistas com layout próprio: Papel, Noturno, Terminal e Editorial; só muda a aparência, as funções são as mesmas), horários padrão, unir dia + noite em 24h (liga e desliga), primeiro dia da semana, backup (exportar e importar JSON), exportar plantões para o Google Agenda (.ics), feriados municipais, apagar dados.
 
 ## Contagem de plantões
 

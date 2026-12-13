@@ -1,5 +1,5 @@
 // Guarda os arquivos do app para abrir sem internet.
-const CACHE = 'app-plantoes-v12';
+const CACHE = 'app-plantoes-v13';
 const ARQUIVOS = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/ui.js', './js/util.js', './js/store.js', './js/calculos.js', './js/regras.js', './js/recorrencia.js', './js/feriados.js', './js/exportar.js', './js/config.js', './js/sincronia.js', './js/nuvem.js',
@@ -24,6 +24,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     fetch(e.request)
       .then((r) => {
+        // Só guarda respostas boas. Se o site sair do ar (404, 5xx), usa a cópia guardada.
+        if (!r.ok) return caches.match(e.request).then((g) => g || r);
         const copia = r.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copia));
         return r;

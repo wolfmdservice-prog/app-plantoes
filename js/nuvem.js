@@ -16,6 +16,16 @@ function ler() {
   }
 }
 
+function lerJWT(t) {
+  try {
+    const b = String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const txt = decodeURIComponent(Array.from(atob(b + '==='.slice((b.length + 3) % 4)), (c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
+    return JSON.parse(txt) || {};
+  } catch (e) {
+    return {};
+  }
+}
+
 export const nuvem = {
   cfg: {},
   ocupado: false,
@@ -86,7 +96,10 @@ export const nuvem = {
   async enviarCodigo(email) {
     const e = String(email || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error('Confira o e-mail.');
-    await this.req('/auth/v1/otp', { method: 'POST', body: { email: e, create_user: true } });
+    // O e-mail padrão do Supabase traz um link; ele volta para este endereço já com a entrada feita.
+    const volta = typeof location !== 'undefined' && /^https?:$/.test(location.protocol) ? location.origin + location.pathname : '';
+    const q = volta ? `?redirect_to=${encodeURIComponent(volta)}` : '';
+    await this.req('/auth/v1/otp' + q, { method: 'POST', body: { email: e, create_user: true } });
     this.cfg.emailPendente = e;
     this.gravar();
   },
@@ -107,6 +120,37 @@ export const nuvem = {
     delete this.cfg.emailPendente;
     this.cfg.jaSincronizou = false;
     this.gravar();
+  },
+
+  // Ao abrir pelo link do e-mail, o endereço chega com #access_token=...&refresh_token=...
+  // Guarda a entrada e limpa o endereço. Devolve 'entrou', 'erro' ou null.
+  lerRetornoDoLink() {
+    if (typeof location === 'undefined') return null;
+    const h = location.hash.replace(/^#/, '');
+    if (!/(^|&)(access_token|error_description|error)=/.test(h)) return null;
+    const p = new URLSearchParams(h);
+    const limpar = () => {
+      try { history.replaceState(null, '', location.pathname + location.search + '#ajustes'); } catch (e) { location.hash = '#ajustes'; }
+    };
+    if (!p.get('access_token') || !p.get('refresh_token') || !lerJWT(p.get('access_token')).sub) {
+      this.cfg.erro = 'O link do e-mail não valeu (pode ter vencido). Peça outro código.';
+      this.gravar();
+      limpar();
+      return 'erro';
+    }
+    const dados = lerJWT(p.get('access_token'));
+    this.guardarSessao({
+      access_token: p.get('access_token'),
+      refresh_token: p.get('refresh_token'),
+      expires_in: p.get('expires_in'),
+      user: { id: dados.sub, email: dados.email },
+    }, this.cfg.emailPendente);
+    delete this.cfg.emailPendente;
+    this.cfg.jaSincronizou = false;
+    this.cfg.erro = null;
+    this.gravar();
+    limpar();
+    return 'entrou';
   },
 
   guardarSessao(s, email) {

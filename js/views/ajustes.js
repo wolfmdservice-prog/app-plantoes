@@ -145,7 +145,7 @@ export function ligar(raiz) {
         b.disabled = true;
         try {
           await nuvem.enviarCodigo(email);
-          aviso('Código enviado. Veja seu e-mail (e o spam).');
+          aviso('E-mail enviado. Veja a caixa de entrada (e o spam).');
         } catch (err) {
           aviso(err.message);
         }
@@ -225,7 +225,7 @@ function secaoSincronizacao() {
       <div class="campo"><label for="nv-email">E-MAIL</label><input id="nv-email" class="entrada" type="email" inputmode="email" autocomplete="email"></div>
       <button type="button" class="btn" data-acao="nv-enviar">ENVIAR CÓDIGO</button>`;
   } else if (!nuvem.conectado()) {
-    corpo = `<span class="peq sec">Código enviado para ${esc(c.emailPendente)}. Ele chega em até alguns minutos; veja também o spam.</span>
+    corpo = `<span class="peq sec">E-mail enviado para ${esc(c.emailPendente)}. Ele chega em até alguns minutos; veja também o spam. Toque no link do e-mail, que ele volta para o app já conectado. Se o e-mail trouxer um código, digite aqui.</span>
       <div class="campo"><label for="nv-cod">CÓDIGO</label><input id="nv-cod" class="entrada mono" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></div>
       <div class="acoes">
         <button type="button" class="btn" data-acao="nv-entrar">ENTRAR</button>
@@ -242,7 +242,7 @@ function secaoSincronizacao() {
   return `<section class="secao">${cabecalhoSecao('SINCRONIZAÇÃO')}${corpo}</section>`;
 }
 
-async function sincronizarAgora(primeira) {
+export async function sincronizarAgora(primeira) {
   let r = await nuvem.sincronizar();
   if (r.escolher) {
     const modo = await dialogo({

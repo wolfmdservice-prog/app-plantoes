@@ -37,24 +37,19 @@ grant select, insert, update on public.estados to authenticated;
 
 Deve aparecer "Success. No rows returned".
 
-## 3. Fazer o e-mail trazer um código
+## 3. Dizer ao Supabase para onde o link do e-mail volta
 
-O app entra com um código de 6 números enviado por e-mail (sem senha). Por padrão o Supabase manda
-só um link, então:
+O e-mail padrão do Supabase traz um link de entrada. Tocando nele, o app abre já conectado.
 
-1. Abra Authentication > Emails (em alguns painéis: Authentication > Email Templates).
-2. No modelo Magic Link, troque o texto por:
+1. Abra Authentication > URL Configuration.
+2. Em Site URL, coloque `https://wolfmdservice-prog.github.io/app-plantoes/` e salve.
+3. Em Redirect URLs, toque em Add URL, coloque o mesmo endereço e salve.
 
-   ```html
-   <h2>Seu código do Plantãozão</h2>
-   <p>Digite este código no app: <strong>{{ .Token }}</strong></p>
-   ```
+Opcional: com um SMTP próprio (Authentication > Emails > Set up SMTP), dá para editar os modelos
+Magic Link e Confirm signup e incluir `{{ .Token }}`; aí o e-mail também traz um código de 6 números,
+que se digita em Ajustes > Sincronização. Sem SMTP próprio, o link basta.
 
-3. Faça o mesmo no modelo Confirm signup (é o que chega no primeiro acesso).
-4. Salve os dois.
-
-O plano grátis manda poucos e-mails por hora. Se o código não chegar, espere alguns minutos e
-veja o spam.
+O plano grátis manda poucos e-mails por hora. Se o e-mail não chegar, espere alguns minutos e veja o spam.
 
 ## 4. Pegar o endereço e a chave pública
 
@@ -71,7 +66,7 @@ para o app já vir configurado.
 
 ## 5. Entrar e fechar a porta
 
-1. No app: Ajustes > Sincronização > seu e-mail > Enviar código > digite o código > Entrar.
+1. No app: Ajustes > Sincronização > seu e-mail > Enviar código > toque no link do e-mail (ou digite o código, se o e-mail trouxer um).
 2. Depois de entrar no primeiro aparelho, no Supabase abra Authentication > Sign In / Providers
    (em alguns painéis: Authentication > Providers > Email) e desligue "Allow new users to sign up".
    Assim ninguém mais cria conta no seu projeto. Você continua entrando normalmente.

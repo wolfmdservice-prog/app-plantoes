@@ -53,6 +53,7 @@ function desenhar() {
 
 store.carregar();
 nuvem.iniciar();
+const retornoLink = nuvem.lerRetornoDoLink();
 store.ouvintes.add(desenhar);
 window.addEventListener('hashchange', desenhar);
 desenhar();
@@ -65,6 +66,8 @@ nuvem.aoStatus = () => {
   desenhar();
 };
 nuvem.ligarAutomatico();
+if (retornoLink === 'entrou') ajustes.sincronizarAgora(true);
+else if (retornoLink === 'erro') desenhar();
 
 // Funciona sem internet depois da primeira visita (quando o navegador permite).
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

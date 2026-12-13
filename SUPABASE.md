@@ -46,7 +46,7 @@ só um link, então:
 2. No modelo Magic Link, troque o texto por:
 
    ```html
-   <h2>Seu código do App de Plantões</h2>
+   <h2>Seu código do Plantãozão</h2>
    <p>Digite este código no app: <strong>{{ .Token }}</strong></p>
    ```
 

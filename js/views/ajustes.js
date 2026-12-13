@@ -100,7 +100,7 @@ export function render(ctx) {
         </div>
       </section>
 
-      <p class="peq sec" style="margin:0">App de Plantões · versão 1 · ${nuvem.conectado() ? 'dados sincronizados pela sua conta' : 'os dados ficam só neste aparelho'}. Primeiro dia da semana: ${SEMANA[Number(a.semanaComeca) || 0]}.</p>
+      <p class="peq sec" style="margin:0">Plantãozão · versão 1 · ${nuvem.conectado() ? 'dados sincronizados pela sua conta' : 'os dados ficam só neste aparelho'}. Primeiro dia da semana: ${SEMANA[Number(a.semanaComeca) || 0]}.</p>
     </div>
     ${barraInferior('ajustes', `#novo-${ctx.hoje}`)}
   </div>`;
@@ -288,7 +288,7 @@ async function exportarBackup() {
       return mostrarTextoBackup(txt, 'Não consegui copiar sozinho. Selecione o texto abaixo e copie.');
     }
   } else {
-    const nome = `plantoes-backup-${hoje()}.${escolha === 'json' ? 'json' : 'txt'}`;
+    const nome = `plantaozao-backup-${hoje()}.${escolha === 'json' ? 'json' : 'txt'}`;
     const res = await baixarArquivo(nome, escolha === 'json' ? exportar(store.state) : txt, escolha === 'json' ? 'application/json' : 'text/plain;charset=utf-8');
     if (res === 'salvo') {
       ok = true;

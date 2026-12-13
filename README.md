@@ -1,4 +1,4 @@
-# App de Plantões
+# Plantãozão
 
 App pessoal para organizar plantões médicos: calendário com faixas de DIA e NOITE, uma cor por serviço (hospital), valor de cada plantão e data provável de pagamento, para saber quanto entra em cada mês.
 

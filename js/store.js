@@ -456,7 +456,7 @@ export function textoBackup(state, agora = new Date()) {
   const ativos = state.plantoes.filter(contaNoTotal).length;
   const [y, m, d] = hoje().split('-');
   const cab = [
-    'BACKUP DO APP DE PLANTÕES',
+    'BACKUP DO PLANTÃOZÃO',
     `Gerado em ${d}/${m}/${y} às ${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}.`,
     `${state.servicos.length} serviços, ${ativos} plantões, ${(state.recorrencias || []).length} plantões fixos e ${(state.pagamentos || []).length} recebimentos registrados.`,
     'Para restaurar: Ajustes > Backup > Importar backup, e escolha este arquivo (ou cole todo este texto).',
@@ -477,7 +477,7 @@ export function validarBackup(txt) {
     throw new Error('O arquivo não é um backup válido (JSON ilegível).');
   }
   if (!dados || !Array.isArray(dados.servicos) || !Array.isArray(dados.plantoes)) {
-    throw new Error('O arquivo não parece um backup do App de Plantões.');
+    throw new Error('O arquivo não parece um backup do Plantãozão.');
   }
   const base = estadoVazio();
   const st = {

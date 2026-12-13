@@ -5,7 +5,7 @@ import { estadoVazio, dadosExemplo, textoBackup, validarBackup, exportar } from 
 test('backup em texto tem cabeçalho legível e volta igual na importação', () => {
   const st = dadosExemplo ? dadosExemplo() : estadoVazio();
   const txt = textoBackup(st, new Date(2026, 11, 13, 0, 21));
-  assert.match(txt, /^BACKUP DO APP DE PLANTÕES\n/);
+  assert.match(txt, /^BACKUP DO PLANTÃOZÃO\n/);
   assert.match(txt, /Para restaurar: Ajustes > Backup > Importar backup/);
   const cab = txt.slice(0, txt.indexOf('{'));
   assert.ok(!cab.includes('}'));

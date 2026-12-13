@@ -8,7 +8,7 @@ export function render() {
   return `<div class="app" style="padding-bottom:24px">
     ${CIRCUITO}
     <div class="inicio">
-      <div class="marca">${ICONES.chip}<div><b>PLANTÕES</b><small>ESCALA · RECEBIMENTOS</small></div></div>
+      <div class="marca">${ICONES.chip}<div><b>PLANTÃOZÃO</b><small>ESCALA · RECEBIMENTOS</small></div></div>
       <h1>Seus plantões e quanto entra em cada mês.</h1>
       <p>Cadastre os hospitais com o valor e a regra de pagamento de cada um. Lance os plantões no calendário e o app mostra quanto você recebe e quando.</p>
       <p>Tudo fica guardado só neste aparelho. Dá para fazer backup em Ajustes.</p>

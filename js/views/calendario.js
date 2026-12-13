@@ -129,7 +129,7 @@ export function render(ctx) {
   return `<div class="app">
     ${CIRCUITO}
     <header class="topo">
-      <div class="marca">${ICONES.chip}<div><b>PLANTÕES</b><small>ESCALA · RECEBIMENTOS</small></div></div>
+      <div class="marca">${ICONES.chip}<div><b>PLANTÃOZÃO</b><small>ESCALA · RECEBIMENTOS</small></div></div>
       <a class="etiqueta-alvo" href="#calendario-${ctx.mesAtual}" aria-label="Ir para o mês atual"><span class="etiqueta">HOJE</span></a>
     </header>
     <div class="navmes">

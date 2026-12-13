@@ -1,6 +1,6 @@
 {
-  "name": "App de Plantões",
-  "short_name": "Plantões",
+  "name": "Plantãozão",
+  "short_name": "Plantãozão",
   "description": "Calendário pessoal de plantões, com valores e datas de pagamento.",
   "lang": "pt-BR",
   "start_url": "./#calendario",

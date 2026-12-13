@@ -5,6 +5,7 @@ import { feriadosNacionais } from '../feriados.js';
 import { esc, dataBR, hoje, difDias, SEMANA } from '../util.js';
 import { ICONES, CIRCUITO, cabecalhoSecao, barraInferior, dialogo, confirmar, aviso, baixarArquivo, TEMAS } from '../ui.js';
 import { gerarICS } from '../exportar.js';
+import { nuvem } from '../nuvem.js';
 
 function diasDesdeBackup(st) {
   if (!st.ajustes.ultimoBackup) return null;
@@ -59,9 +60,11 @@ export function render(ctx) {
         </div>
       </section>
 
+      ${secaoSincronizacao()}
+
       <section class="secao">
         ${cabecalhoSecao('BACKUP')}
-        ${lembrar ? `<div class="aviso amarelo">${dias === null ? 'Você ainda não fez nenhum backup.' : `Último backup há ${dias} dias.`} Os dados ficam só neste aparelho; guarde uma cópia uma vez por mês.</div>`
+        ${lembrar ? `<div class="aviso amarelo">${dias === null ? 'Você ainda não fez nenhum backup.' : `Último backup há ${dias} dias.`} ${nuvem.conectado() ? 'Mesmo sincronizando, vale guardar uma cópia uma vez por mês.' : 'Os dados ficam só neste aparelho; guarde uma cópia uma vez por mês.'}</div>`
           : `<span class="peq sec">${a.ultimoBackup ? `Último backup em ${esc(dataBR(a.ultimoBackup.slice(0, 10)))}.` : 'Nenhum backup feito ainda.'}</span>`}
         <div class="acoes">
           <button type="button" class="btn" data-acao="exportar">EXPORTAR BACKUP</button>
@@ -97,7 +100,7 @@ export function render(ctx) {
         </div>
       </section>
 
-      <p class="peq sec" style="margin:0">App de Plantões · versão 1 · os dados ficam só neste aparelho. Primeiro dia da semana: ${SEMANA[Number(a.semanaComeca) || 0]}.</p>
+      <p class="peq sec" style="margin:0">App de Plantões · versão 1 · ${nuvem.conectado() ? 'dados sincronizados pela sua conta' : 'os dados ficam só neste aparelho'}. Primeiro dia da semana: ${SEMANA[Number(a.semanaComeca) || 0]}.</p>
     </div>
     ${barraInferior('ajustes', `#novo-${ctx.hoje}`)}
   </div>`;
@@ -129,6 +132,48 @@ export function ligar(raiz) {
         store.mudar((st) => { st.ajustes.unir24h = ligar; });
         return aviso(ligar ? 'Dia + noite do mesmo serviço vão virar 24h.' : 'Dia e noite ficam separados.');
       }
+      case 'nv-projeto': {
+        const url = app.querySelector('#nv-url').value;
+        const chave = app.querySelector('#nv-chave').value;
+        nuvem.definirProjeto(url, chave);
+        if (!nuvem.configurada()) return aviso('Confira o endereço (começa com https://) e a chave pública.');
+        aviso('Projeto salvo. Agora entre com seu e-mail.');
+        return store.mudar(() => {});
+      }
+      case 'nv-enviar': {
+        const email = app.querySelector('#nv-email').value;
+        b.disabled = true;
+        try {
+          await nuvem.enviarCodigo(email);
+          aviso('Código enviado. Veja seu e-mail (e o spam).');
+        } catch (err) {
+          aviso(err.message);
+        }
+        b.disabled = false;
+        return;
+      }
+      case 'nv-trocar': {
+        delete nuvem.cfg.emailPendente;
+        return nuvem.gravar();
+      }
+      case 'nv-entrar': {
+        const cod = app.querySelector('#nv-cod').value;
+        b.disabled = true;
+        try {
+          await nuvem.confirmarCodigo(cod);
+        } catch (err) {
+          b.disabled = false;
+          return aviso(err.message);
+        }
+        return sincronizarAgora(true);
+      }
+      case 'nv-sync': return sincronizarAgora(false);
+      case 'nv-sair': {
+        const ok = await confirmar('SAIR DESTE APARELHO', 'Para de sincronizar este aparelho. Os dados continuam aqui e na sua conta.', 'Sair', false);
+        if (!ok) return;
+        await nuvem.sair();
+        return aviso('Este aparelho parou de sincronizar.');
+      }
       case 'exportar': return exportarBackup();
       case 'importar': return importarBackup();
       case 'feriado': return novoFeriado();
@@ -143,7 +188,7 @@ export function ligar(raiz) {
         return;
       }
       case 'apagar': {
-        const ok = await confirmar('APAGAR TODOS OS DADOS', 'Apaga serviços, plantões e recebimentos deste aparelho. Faça um backup antes se quiser guardar.', 'Apagar tudo', true);
+        const ok = await confirmar('APAGAR TODOS OS DADOS', nuvem.conectado() ? 'Apaga serviços, plantões e recebimentos deste aparelho, da sua conta e de todos os aparelhos que sincronizam com ela. Faça um backup antes se quiser guardar.' : 'Apaga serviços, plantões e recebimentos deste aparelho. Faça um backup antes se quiser guardar.', 'Apagar tudo', true);
         if (!ok) return;
         store.substituir(estadoVazio());
         location.hash = '#inicio';
@@ -152,6 +197,72 @@ export function ligar(raiz) {
       default:
     }
   });
+}
+
+function horaBR(ms) {
+  const d = new Date(ms);
+  const dia = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+  return `${dia} às ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export function textoStatusSync() {
+  const c = nuvem.cfg;
+  if (c.erro) return `Não sincronizou: ${c.erro}`;
+  if (c.ultima) return `Última sincronização: ${horaBR(c.ultima)}.`;
+  return 'Ainda não sincronizou.';
+}
+
+function secaoSincronizacao() {
+  const c = nuvem.cfg;
+  let corpo;
+  if (!nuvem.configurada()) {
+    corpo = `<span class="peq sec">Para ver os mesmos dados no celular e no computador, crie um projeto grátis no Supabase e cole aqui o endereço e a chave pública dele.</span>
+      <div class="campo"><label for="nv-url">ENDEREÇO DO PROJETO</label><input id="nv-url" class="entrada mono" inputmode="url" autocomplete="off" placeholder="https://xxxx.supabase.co" value="${esc(c.url || '')}"></div>
+      <div class="campo"><label for="nv-chave">CHAVE PÚBLICA (ANON / PUBLISHABLE)</label><input id="nv-chave" class="entrada mono" autocomplete="off" value="${esc(c.chave || '')}"></div>
+      <button type="button" class="btn sec2" data-acao="nv-projeto">SALVAR PROJETO</button>`;
+  } else if (!nuvem.conectado() && !c.emailPendente) {
+    corpo = `<span class="peq sec">Entre com seu e-mail. Chega um código; não precisa de senha.</span>
+      <div class="campo"><label for="nv-email">E-MAIL</label><input id="nv-email" class="entrada" type="email" inputmode="email" autocomplete="email"></div>
+      <button type="button" class="btn" data-acao="nv-enviar">ENVIAR CÓDIGO</button>`;
+  } else if (!nuvem.conectado()) {
+    corpo = `<span class="peq sec">Código enviado para ${esc(c.emailPendente)}. Ele chega em até alguns minutos; veja também o spam.</span>
+      <div class="campo"><label for="nv-cod">CÓDIGO</label><input id="nv-cod" class="entrada mono" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></div>
+      <div class="acoes">
+        <button type="button" class="btn" data-acao="nv-entrar">ENTRAR</button>
+        <button type="button" class="btn sec2" data-acao="nv-trocar">OUTRO E-MAIL</button>
+      </div>`;
+  } else {
+    corpo = `<span class="peq sec">Conectado como ${esc((c.sessao && c.sessao.email) || '')}. Sincroniza sozinho ao abrir o app e depois de cada alteração.</span>
+      <div class="${c.erro ? 'aviso amarelo' : 'peq sec'}" data-sync-status>${esc(textoStatusSync())}</div>
+      <div class="acoes">
+        <button type="button" class="btn" data-acao="nv-sync">SINCRONIZAR AGORA</button>
+        <button type="button" class="btn sec2" data-acao="nv-sair">SAIR DESTE APARELHO</button>
+      </div>`;
+  }
+  return `<section class="secao">${cabecalhoSecao('SINCRONIZAÇÃO')}${corpo}</section>`;
+}
+
+async function sincronizarAgora(primeira) {
+  let r = await nuvem.sincronizar();
+  if (r.escolher) {
+    const modo = await dialogo({
+      titulo: 'JUNTAR OS DADOS',
+      texto: store.state.exemplo
+        ? 'Este aparelho e a sua conta já têm dados. Se aqui só tem os dados de exemplo, escolha ficar só com os da conta.'
+        : 'Este aparelho e a sua conta já têm dados. O que fazer?',
+      opcoes: [
+        { valor: 'juntar', texto: 'Juntar os dois (recomendado)' },
+        { valor: 'nuvem', texto: 'Ficar só com os da conta', estilo: 'sec2' },
+        { valor: 'aparelho', texto: 'Ficar só com os deste aparelho', estilo: 'sec2' },
+      ],
+    });
+    const m = typeof modo === 'string' ? modo : modo && modo.valor;
+    if (!m) return aviso('Nada foi mudado. Toque em Sincronizar agora quando quiser.');
+    r = await nuvem.sincronizar(m);
+  }
+  if (r.ok) return aviso(primeira ? 'Pronto: este aparelho está sincronizado.' : 'Sincronizado.');
+  if (r.erro) return aviso(r.erro);
+  return null;
 }
 
 async function exportarBackup() {

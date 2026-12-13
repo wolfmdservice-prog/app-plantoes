@@ -6,6 +6,7 @@ import { novoId, hoje, somaMeses, somaDias, chaveMes, dataNoMes, parseData, arre
 import { dataPagamento } from './regras.js';
 import { datasDaRecorrencia } from './recorrencia.js';
 import { valorSugerido, horarioDoPeriodo, contaNoTotal } from './calculos.js';
+import { unidades, carimbar, metaVazia, montar, metaDoDocumento } from './sincronia.js';
 
 export const VERSAO_DADOS = 1;
 const CHAVE = 'app-plantoes:v1';
@@ -218,7 +219,7 @@ export function alvosDoServico(state, servicoId) {
 
 function plantaoDaRecorrencia(state, rec, data) {
   return preencherPlantao(state, {
-    id: novoId(),
+    id: `${rec.id}-${data}`,
     servicoId: rec.servicoId,
     data,
     periodo: rec.periodo,
@@ -564,10 +565,24 @@ function ler() {
   }
 }
 
+function lerMeta() {
+  try {
+    const txt = globalThis.localStorage && globalThis.localStorage.getItem(CHAVE + ':sync');
+    const m = txt ? JSON.parse(txt) : null;
+    return m && m.t && m.apagados ? m : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 export const store = {
   state: estadoVazio(),
   ouvintes: new Set(),
   semArmazenamento: false,
+  // Sincronização: quando cada parte dos dados mudou pela última vez (ver sincronia.js).
+  meta: metaVazia(),
+  antes: null,
+  aoGravar: null,
 
   carregar() {
     const st = ler();
@@ -578,16 +593,45 @@ export const store = {
     } catch (e) {
       this.semArmazenamento = true;
     }
+    // Sem registro anterior, o que já está no aparelho conta como alterado no momento 0.
+    this.meta = lerMeta() || metaVazia();
+    this.antes = unidades(this.state);
     if (this.state.iniciado && gerarOcorrencias(this.state)) this.gravar();
     return this.state;
   },
 
-  gravar() {
+  gravar(carimbo = true) {
     try {
       globalThis.localStorage.setItem(CHAVE, JSON.stringify(this.state));
     } catch (e) {
       this.semArmazenamento = true;
     }
+    const depois = unidades(this.state);
+    if (carimbo && this.antes) carimbar(this.meta, this.antes, depois, Date.now());
+    this.antes = depois;
+    this.gravarMeta();
+    if (carimbo && typeof this.aoGravar === 'function') this.aoGravar();
+  },
+
+  gravarMeta() {
+    try {
+      globalThis.localStorage.setItem(CHAVE + ':sync', JSON.stringify(this.meta));
+    } catch (e) {
+      /* sem armazenamento */
+    }
+  },
+
+  // Recebe o documento já juntado com a nuvem: troca o estado sem marcar nada como alterado agora.
+  aplicarDocumento(doc) {
+    const base = estadoVazio();
+    const st = migrar(montar(doc, base, this.state));
+    this.state = st;
+    this.meta = metaDoDocumento(doc);
+    this.antes = unidades(st);
+    this.gravar(false);
+    // Dias novos de plantões fixos entram como alteração deste aparelho.
+    if (st.iniciado && gerarOcorrencias(st)) this.gravar();
+    for (const f of this.ouvintes) f();
   },
 
   // Aplica uma mudança, grava e redesenha.

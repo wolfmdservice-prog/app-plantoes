@@ -3,6 +3,7 @@
 import { store } from './store.js';
 import { hoje, chaveMes } from './util.js';
 import { aplicarTema, prepararDownloads } from './ui.js';
+import { nuvem } from './nuvem.js';
 import * as calendario from './views/calendario.js';
 import * as dia from './views/dia.js';
 import * as plantao from './views/plantao.js';
@@ -51,9 +52,19 @@ function desenhar() {
 }
 
 store.carregar();
+nuvem.iniciar();
 store.ouvintes.add(desenhar);
 window.addEventListener('hashchange', desenhar);
 desenhar();
+
+// Sincronização: redesenha Ajustes quando o status muda (sem atrapalhar quem está digitando).
+nuvem.aoStatus = () => {
+  if (lerRota().nome !== 'ajustes') return;
+  const foco = document.activeElement;
+  if (foco && /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName)) return;
+  desenhar();
+};
+nuvem.ligarAutomatico();
 
 // Funciona sem internet depois da primeira visita (quando o navegador permite).
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

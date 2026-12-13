@@ -1,8 +1,8 @@
 // Guarda os arquivos do app para abrir sem internet.
-const CACHE = 'app-plantoes-v8';
+const CACHE = 'app-plantoes-v9';
 const ARQUIVOS = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
-  './js/app.js', './js/ui.js', './js/util.js', './js/store.js', './js/calculos.js', './js/regras.js', './js/recorrencia.js', './js/feriados.js', './js/exportar.js',
+  './js/app.js', './js/ui.js', './js/util.js', './js/store.js', './js/calculos.js', './js/regras.js', './js/recorrencia.js', './js/feriados.js', './js/exportar.js', './js/config.js', './js/sincronia.js', './js/nuvem.js',
   './js/views/calendario.js', './js/views/dia.js', './js/views/plantao.js', './js/views/recebimentos.js',
   './js/views/servicos.js', './js/views/servico.js', './js/views/ajustes.js', './js/views/inicio.js',
   './fonts/inter-latin-400-normal.woff2', './fonts/inter-latin-500-normal.woff2', './fonts/inter-latin-600-normal.woff2', './fonts/inter-latin-700-normal.woff2',

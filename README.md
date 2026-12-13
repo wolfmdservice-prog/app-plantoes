@@ -31,7 +31,8 @@ Se a data cair em fim de semana ou feriado, o serviço pode manter, antecipar ou
 ## Escolhas técnicas
 
 - HTML, CSS e JavaScript puros (módulos ES), sem etapa de build e sem dependências em produção. Fácil de abrir, hospedar e depois portar.
-- Dados no próprio aparelho (`localStorage`, chave `app-plantoes:v1`). Nada vai para servidor. Backup manual em JSON.
+- Dados no próprio aparelho (`localStorage`, chave `app-plantoes:v1`). Backup manual em arquivo de texto (.txt).
+- Sincronização opcional entre aparelhos pelo Supabase (plano grátis), entrando com código enviado por e-mail. Cada alteração guarda quando foi feita e vale a mais recente; apagar também se propaga. Passo a passo em `SUPABASE.md`.
 - Datas sempre como texto `AAAA-MM-DD` no horário local, para não haver erro de fuso.
 - Lógica (regras, recorrência, cálculos, estado) em funções puras testadas com o executor de testes do próprio Node.
 - Fontes Inter e JetBrains Mono embutidas (licença SIL OFL, em `fonts/`).
@@ -50,6 +51,7 @@ npm test             # testes (Node 20 ou mais novo)
 index.html, manifest.webmanifest, sw.js
 css/app.css
 js/util.js, feriados.js, regras.js, recorrencia.js, calculos.js, store.js, exportar.js
+js/sincronia.js (juntar dados), nuvem.js (Supabase), config.js (endereço e chave pública)
 js/ui.js, app.js
 js/views/  calendario, dia, plantao, recebimentos, servicos, servico, ajustes, inicio
 tests/

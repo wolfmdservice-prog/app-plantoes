@@ -66,11 +66,12 @@ para o app já vir configurado.
 
 ## 5. Entrar e fechar a porta
 
-1. No app: Ajustes > Sincronização > seu e-mail > Enviar código > toque no link do e-mail (ou digite o código, se o e-mail trouxer um).
+1. No primeiro aparelho: Ajustes > Sincronização > seu e-mail > Receber link no e-mail > toque no link do e-mail
+   (se ele abrir no navegador, segure o link, copie sem abrir e cole no campo do app). Já conectado, toque em Criar senha.
 2. Depois de entrar no primeiro aparelho, no Supabase abra Authentication > Sign In / Providers
    (em alguns painéis: Authentication > Providers > Email) e desligue "Allow new users to sign up".
    Assim ninguém mais cria conta no seu projeto. Você continua entrando normalmente.
-3. Nos outros aparelhos, entre com o mesmo e-mail.
+3. Nos outros aparelhos, entre com o mesmo e-mail e a senha. Não precisa de e-mail nem de link.
 
 ## Como os dados se juntam
 

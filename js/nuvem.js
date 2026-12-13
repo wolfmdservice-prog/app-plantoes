@@ -105,6 +105,45 @@ export const nuvem = {
     this.gravar();
   },
 
+  // Entrar com e-mail e senha: não depende de e-mail nem de link.
+  async entrarComSenha(email, senha) {
+    const e = String(email || '').trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error('Confira o e-mail.');
+    if (!senha) throw new Error('Digite a senha.');
+    let s;
+    try {
+      s = await this.req('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: e, password: String(senha) } });
+    } catch (err) {
+      if (err.status && err.status < 500) {
+        if (/confirm/i.test(err.message)) throw new Error('Este e-mail ainda não foi confirmado. Entre uma vez pelo link do e-mail.');
+        throw new Error('E-mail ou senha errados. Ainda não criou a senha? Crie no aparelho que já está conectado.');
+      }
+      throw err;
+    }
+    this.guardarSessao(s, e);
+    this.cfg.temSenha = true;
+    delete this.cfg.emailPendente;
+    this.cfg.jaSincronizou = false;
+    this.cfg.erro = null;
+    this.gravar();
+  },
+
+  // Cria ou troca a senha da conta (precisa estar conectado).
+  async definirSenha(senha) {
+    const nova = String(senha || '');
+    if (nova.length < 8) throw new Error('A senha precisa ter pelo menos 8 caracteres.');
+    const token = await this.token();
+    try {
+      await this.req('/auth/v1/user', { method: 'PUT', token, body: { password: nova } });
+    } catch (err) {
+      if (err.status === 422 && /same|different/i.test(err.message)) return;
+      if (err.status && err.status < 500) throw new Error(`O Supabase não aceitou a senha: ${err.message}`);
+      throw err;
+    }
+    this.cfg.temSenha = true;
+    this.gravar();
+  },
+
   // Aceita o código de 6 números, o link do e-mail colado, ou o endereço que o link abriu.
   async confirmarCodigo(codigo) {
     const texto = String(codigo || '').trim();
@@ -202,7 +241,7 @@ export const nuvem = {
       if (e.rede) throw e;
       this.cfg.sessao = null;
       this.gravar();
-      throw new Error('Sua entrada venceu. Entre de novo com o código do e-mail.');
+      throw new Error('Sua entrada venceu. Entre de novo com e-mail e senha.');
     }
   },
 
@@ -217,86 +256,6 @@ export const nuvem = {
   },
 
   // ---------- Dados ----------
-  // ---------- Autoteste ----------
-  // Confere passo a passo o que a sincronização precisa. Cada item: { ok: true | false | null, titulo, detalhe }.
-  // null = só informação ou algo que o app não consegue conferir sozinho.
-  async diagnostico() {
-    const itens = [];
-    const add = (ok, titulo, detalhe = '') => itens.push({ ok, titulo, detalhe });
-    const online = typeof navigator === 'undefined' || navigator.onLine !== false;
-    add(online, 'Internet', online ? 'Conectado.' : 'Sem internet agora. Conecte e teste de novo.');
-
-    const chave = this.chave();
-    if (!this.url() && !chave) {
-      add(false, 'Projeto do Supabase', 'Ainda não configurado. Cole o endereço e a chave pública acima e toque em Salvar projeto.');
-      return itens;
-    }
-    const papel = chave.split('.').length === 3 ? lerJWT(chave).role : '';
-    if (/^sb_secret_/i.test(chave) || papel === 'service_role') {
-      add(false, 'Chave do projeto', 'Esta é a chave SECRETA. Troque já pela chave pública (sb_publishable_ ou anon) e, no Supabase, gere uma secreta nova.');
-      return itens;
-    }
-    if (!this.configurada()) {
-      add(false, 'Projeto do Supabase', 'Endereço ou chave incompletos. O endereço é https://xxxx.supabase.co e a chave começa com sb_publishable_ (ou é a anon).');
-      return itens;
-    }
-    add(true, 'Projeto do Supabase', this.url());
-
-    let ajustesAuth = null;
-    try {
-      ajustesAuth = await this.req('/auth/v1/settings');
-      add(true, 'Projeto responde e aceita a chave');
-    } catch (e) {
-      if (e.rede) add(false, 'Projeto responde', 'Não respondeu. Confira o endereço. Se o projeto ficou 7 dias sem uso, ele pausa: no painel do Supabase, toque em Restore.');
-      else add(false, 'Chave aceita', `O Supabase recusou a chave (${e.status}). Copie de novo a chave pública em Project Settings > API Keys.`);
-      return itens;
-    }
-
-    try {
-      await this.req('/rest/v1/estados?select=user_id&limit=1');
-      add(true, 'Tabela de dados (estados)', 'Existe.');
-    } catch (e) {
-      const cod = (e.dados && e.dados.code) || '';
-      if (cod === '42501' || e.status === 401) add(true, 'Tabela de dados (estados)', 'Existe e está protegida.');
-      else if (cod === 'PGRST205' || cod === '42P01' || e.status === 404) add(false, 'Tabela de dados (estados)', 'Não existe. Rode o SQL do passo 1 no SQL Editor do Supabase.');
-      else add(null, 'Tabela de dados (estados)', `Não consegui conferir (${e.status || ''} ${e.message}).`);
-    }
-
-    const conectado = this.conectado();
-    const cadastroAberto = !(ajustesAuth && ajustesAuth.disable_signup);
-    if (!cadastroAberto) add(true, 'Cadastro de contas novas', 'Fechado. Só a sua conta entra.');
-    else if (conectado) add(false, 'Cadastro de contas novas', 'Ainda aberto. Feche em Authentication > Sign In / Providers > Allow new users to sign up.');
-    else add(null, 'Cadastro de contas novas', 'Aberto. Feche só DEPOIS de entrar pela primeira vez.');
-
-    if (!conectado) {
-      add(null, 'Retorno do link do e-mail', `Confira em Authentication > URL Configuration: Site URL e Redirect URL = ${typeof location !== 'undefined' ? location.origin + location.pathname : 'endereço do app'}`);
-      add(false, 'Entrada neste aparelho', this.cfg.emailPendente
-        ? `Esperando o link enviado para ${this.cfg.emailPendente}. Use só o e-mail MAIS NOVO.`
-        : 'Ainda não entrou. Digite seu e-mail e toque em Enviar código, uma vez só.');
-      return itens;
-    }
-
-    let token;
-    try {
-      token = await this.token();
-      add(true, 'Entrada neste aparelho', `Conectado como ${this.cfg.sessao.email || 'sua conta'}. A entrada se renova sozinha.`);
-    } catch (e) {
-      add(false, 'Entrada neste aparelho', e.message);
-      return itens;
-    }
-    try {
-      const linha = await this.puxar(token);
-      const n = linha && linha.dados ? Object.entries(linha.dados).filter(([k, u]) => k.startsWith('c:') && u && u.v).length : 0;
-      add(true, 'Leitura da sua conta', linha ? `A conta guarda ${n} itens (serviços, plantões e recebimentos).` : 'Conta ainda vazia. Ela recebe os dados na primeira sincronização.');
-    } catch (e) {
-      add(false, 'Leitura da sua conta', `Não consegui ler (${e.message}). Confira se o SQL do passo 1 rodou inteiro.`);
-    }
-    if (this.cfg.erro) add(false, 'Última sincronização', this.cfg.erro);
-    else if (this.cfg.ultima) add(true, 'Última sincronização', new Date(this.cfg.ultima).toLocaleString('pt-BR'));
-    else add(null, 'Última sincronização', 'Ainda não sincronizou. Toque em Sincronizar agora.');
-    return itens;
-  },
-
   async puxar(token) {
     const uid = this.cfg.sessao.uid;
     const linhas = await this.req(`/rest/v1/estados?select=dados,versao&user_id=eq.${encodeURIComponent(uid)}`, { token });

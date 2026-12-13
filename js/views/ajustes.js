@@ -167,7 +167,19 @@ export function ligar(raiz) {
         }
         return sincronizarAgora(true);
       }
-      case 'nv-teste': return autoteste(b);
+      case 'nv-entrar-senha': {
+        const email = app.querySelector('#nv-email').value;
+        const senha = app.querySelector('#nv-senha').value;
+        b.disabled = true;
+        try {
+          await nuvem.entrarComSenha(email, senha);
+        } catch (err) {
+          b.disabled = false;
+          return aviso(err.message);
+        }
+        return sincronizarAgora(true);
+      }
+      case 'nv-senha': return criarSenha();
       case 'nv-sync': return sincronizarAgora(false);
       case 'nv-sair': {
         const ok = await confirmar('SAIR DESTE APARELHO', 'Para de sincronizar este aparelho. Os dados continuam aqui e na sua conta.', 'Sair', false);
@@ -222,9 +234,13 @@ function secaoSincronizacao() {
       <div class="campo"><label for="nv-chave">CHAVE PÚBLICA (ANON / PUBLISHABLE)</label><input id="nv-chave" class="entrada mono" autocomplete="off" value="${esc(c.chave || '')}"></div>
       <button type="button" class="btn sec2" data-acao="nv-projeto">SALVAR PROJETO</button>`;
   } else if (!nuvem.conectado() && !c.emailPendente) {
-    corpo = `${c.erro ? `<div class="aviso amarelo">${esc(c.erro)}</div>` : ''}<span class="peq sec">Entre com seu e-mail. Chega um e-mail com um link; não precisa de senha. Use o mesmo e-mail em todos os aparelhos, um aparelho de cada vez.</span>
-      <div class="campo"><label for="nv-email">E-MAIL</label><input id="nv-email" class="entrada" type="email" inputmode="email" autocomplete="email"></div>
-      <button type="button" class="btn" data-acao="nv-enviar">ENVIAR CÓDIGO</button>`;
+    corpo = `${c.erro ? `<div class="aviso amarelo">${esc(c.erro)}</div>` : ''}<span class="peq sec">Entre com o mesmo e-mail e senha em todos os aparelhos. Ainda sem senha? Toque em Receber link no e-mail e, já conectado, crie a senha.</span>
+      <div class="campo"><label for="nv-email">E-MAIL</label><input id="nv-email" class="entrada" type="email" inputmode="email" autocomplete="username"></div>
+      <div class="campo"><label for="nv-senha">SENHA</label><input id="nv-senha" class="entrada" type="password" autocomplete="current-password"></div>
+      <div class="acoes">
+        <button type="button" class="btn" data-acao="nv-entrar-senha">ENTRAR</button>
+        <button type="button" class="btn sec2" data-acao="nv-enviar">RECEBER LINK NO E-MAIL</button>
+      </div>`;
   } else if (!nuvem.conectado()) {
     corpo = `${c.erro ? `<div class="aviso amarelo">${esc(c.erro)}</div>` : ''}<span class="peq sec">E-mail enviado para ${esc(c.emailPendente)}. Ele chega em até alguns minutos; veja também o spam. Toque no link do e-mail. Se o link abrir no navegador e não aqui, segure o link no e-mail, copie e cole abaixo. Só o e-mail MAIS NOVO vale.</span>
       <div class="campo"><label for="nv-cod">LINK DO E-MAIL OU CÓDIGO</label><input id="nv-cod" class="entrada mono" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
@@ -238,9 +254,11 @@ function secaoSincronizacao() {
       <div class="acoes">
         <button type="button" class="btn" data-acao="nv-sync">SINCRONIZAR AGORA</button>
         <button type="button" class="btn sec2" data-acao="nv-sair">SAIR DESTE APARELHO</button>
-      </div>`;
+      </div>
+      ${c.temSenha ? '' : '<span class="peq sec">Crie uma senha para entrar nos outros aparelhos sem depender do link do e-mail.</span>'}
+      <button type="button" class="btn sec2" data-acao="nv-senha">${c.temSenha ? 'TROCAR SENHA' : 'CRIAR SENHA'}</button>`;
   }
-  return `<section class="secao">${cabecalhoSecao('SINCRONIZAÇÃO')}${corpo}<button type="button" class="btn sec2" data-acao="nv-teste">TESTAR TUDO</button></section>`;
+  return `<section class="secao">${cabecalhoSecao('SINCRONIZAÇÃO')}${corpo}</section>`;
 }
 
 export async function sincronizarAgora(primeira) {
@@ -386,33 +404,22 @@ async function exportarAgenda() {
 
 export { dadosExemplo };
 
-// Autoteste: confere cada passo da sincronização e mostra o que falta.
-async function autoteste(b) {
-  b.disabled = true;
-  const textoAntes = b.textContent;
-  b.textContent = 'TESTANDO…';
-  let itens;
-  try {
-    itens = await nuvem.diagnostico();
-  } catch (e) {
-    itens = [{ ok: false, titulo: 'Autoteste', detalhe: e.message }];
-  }
-  b.disabled = false;
-  b.textContent = textoAntes;
-  try {
-    const caches = typeof window !== 'undefined' && window.caches ? await window.caches.keys() : [];
-    const v = caches.find((k) => k.startsWith('app-plantoes-v'));
-    itens.unshift({ ok: null, titulo: 'Versão do app', detalhe: v ? v.replace('app-plantoes-', '') : 'sem cópia offline' });
-  } catch (e) { /* sem cache */ }
-  const falhas = itens.filter((i) => i.ok === false).length;
-  const marca = (ok) => (ok === true ? '✓' : ok === false ? '✗' : '•');
-  const cor = (ok) => (ok === true ? 'var(--verde, #00e676)' : ok === false ? 'var(--amarelo, #ffb300)' : 'var(--sec)');
-  const lista = itens.map((i) => `<li style="display:flex;gap:8px;margin:6px 0"><span style="color:${cor(i.ok)};font-weight:700">${marca(i.ok)}</span><span><span>${esc(i.titulo)}</span>${i.detalhe ? `<br><span class="peq sec">${esc(i.detalhe)}</span>` : ''}</span></li>`).join('');
-  await dialogo({
-    titulo: 'AUTOTESTE',
-    texto: falhas ? `${falhas} ${falhas === 1 ? 'ponto precisa' : 'pontos precisam'} de atenção.` : 'Tudo certo com a sincronização.',
-    conteudo: `<ul data-autoteste style="list-style:none;padding:0;margin:0;max-height:55vh;overflow:auto">${lista}</ul>`,
-    opcoes: [],
-    aoAbrir: (el) => { const c = el.querySelector('[data-cancelar]'); if (c) c.textContent = 'Fechar'; },
+// Criar ou trocar a senha da conta, no aparelho que já está conectado.
+async function criarSenha() {
+  const r = await dialogo({
+    titulo: nuvem.cfg.temSenha ? 'TROCAR SENHA' : 'CRIAR SENHA',
+    texto: 'Com a senha, os outros aparelhos entram direto, sem link no e-mail. Use pelo menos 8 caracteres.',
+    conteudo: `<div class="campo"><label for="dlg-senha">SENHA NOVA</label><input id="dlg-senha" class="entrada" type="password" autocomplete="new-password"></div>
+      <div class="campo"><label for="dlg-senha2">REPITA A SENHA</label><input id="dlg-senha2" class="entrada" type="password" autocomplete="new-password"></div>`,
+    opcoes: [{ texto: 'Salvar senha', valor: true }],
+    coletar: (el) => ({ a: el.querySelector('#dlg-senha').value, b: el.querySelector('#dlg-senha2').value }),
   });
+  if (!r || !r.valor) return;
+  if (r.dados.a !== r.dados.b) return aviso('As duas senhas não são iguais. Tente de novo.');
+  try {
+    await nuvem.definirSenha(r.dados.a);
+  } catch (err) {
+    return aviso(err.message);
+  }
+  aviso('Senha salva. Nos outros aparelhos, entre com e-mail e senha.');
 }

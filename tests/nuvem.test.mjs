@@ -24,7 +24,12 @@ globalThis.fetch = async (url, op = {}) => {
     if (corpo.token !== servidor.codigo) return resp(403, { msg: 'Token has expired or is invalid' });
     return resp(200, { access_token: 'acesso', refresh_token: 'renova', expires_in: 3600, user: { id: 'u1', email: corpo.email } });
   }
+  if (u.pathname === '/auth/v1/settings') return resp(200, { disable_signup: servidor.cadastroFechado === true });
   if (u.pathname === '/rest/v1/estados') {
+    if (!op.headers.Authorization) {
+      if (servidor.semTabela) return resp(404, { code: 'PGRST205', message: 'Could not find the table' });
+      return resp(401, { code: '42501', message: 'permission denied for table estados' });
+    }
     assert.equal(op.headers.Authorization, 'Bearer acesso');
     const m = op.method || 'GET';
     if (m === 'GET') return resp(200, servidor.linha ? [structuredClone(servidor.linha)] : []);
@@ -140,4 +145,28 @@ test('entra colando o link do e-mail, e avisa quando o link venceu', async () =>
   assert.equal(nuvem.entrarPeloHash('error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired'), 'erro');
   assert.match(nuvem.cfg.erro, /MAIS NOVO/);
   assert.equal(nuvem.conectado(), false);
+});
+
+test('autoteste aponta o que falta em cada etapa', async () => {
+  await nuvem.sair().catch(() => {});
+  const falhas = (itens) => itens.filter((i) => i.ok === false).map((i) => i.titulo);
+  let itens = await nuvem.diagnostico();
+  assert.deepEqual(falhas(itens), ['Entrada neste aparelho']);
+  assert.ok(itens.some((i) => i.titulo.startsWith('Tabela') && i.ok === true));
+  servidor.semTabela = true;
+  itens = await nuvem.diagnostico();
+  assert.ok(falhas(itens).some((t) => t.startsWith('Tabela')));
+  servidor.semTabela = false;
+  nuvem.cfg.emailPendente = 'pessoa@exemplo.com';
+  await nuvem.confirmarCodigo(servidor.codigo);
+  itens = await nuvem.diagnostico();
+  assert.deepEqual(falhas(itens), ['Cadastro de contas novas']);
+  servidor.cadastroFechado = true;
+  itens = await nuvem.diagnostico();
+  assert.deepEqual(falhas(itens), []);
+  const guardada = nuvem.cfg.chave;
+  nuvem.cfg.chave = 'sb_secret_abcdefghijklmnopqrstuvwxyz';
+  itens = await nuvem.diagnostico();
+  assert.match(itens.at(-1).detalhe, /SECRETA/);
+  nuvem.cfg.chave = guardada;
 });

@@ -167,6 +167,7 @@ export function ligar(raiz) {
         }
         return sincronizarAgora(true);
       }
+      case 'nv-teste': return autoteste(b);
       case 'nv-sync': return sincronizarAgora(false);
       case 'nv-sair': {
         const ok = await confirmar('SAIR DESTE APARELHO', 'Para de sincronizar este aparelho. Os dados continuam aqui e na sua conta.', 'Sair', false);
@@ -239,7 +240,7 @@ function secaoSincronizacao() {
         <button type="button" class="btn sec2" data-acao="nv-sair">SAIR DESTE APARELHO</button>
       </div>`;
   }
-  return `<section class="secao">${cabecalhoSecao('SINCRONIZAÇÃO')}${corpo}</section>`;
+  return `<section class="secao">${cabecalhoSecao('SINCRONIZAÇÃO')}${corpo}<button type="button" class="btn sec2" data-acao="nv-teste">TESTAR TUDO</button></section>`;
 }
 
 export async function sincronizarAgora(primeira) {
@@ -384,3 +385,34 @@ async function exportarAgenda() {
 }
 
 export { dadosExemplo };
+
+// Autoteste: confere cada passo da sincronização e mostra o que falta.
+async function autoteste(b) {
+  b.disabled = true;
+  const textoAntes = b.textContent;
+  b.textContent = 'TESTANDO…';
+  let itens;
+  try {
+    itens = await nuvem.diagnostico();
+  } catch (e) {
+    itens = [{ ok: false, titulo: 'Autoteste', detalhe: e.message }];
+  }
+  b.disabled = false;
+  b.textContent = textoAntes;
+  try {
+    const caches = typeof window !== 'undefined' && window.caches ? await window.caches.keys() : [];
+    const v = caches.find((k) => k.startsWith('app-plantoes-v'));
+    itens.unshift({ ok: null, titulo: 'Versão do app', detalhe: v ? v.replace('app-plantoes-', '') : 'sem cópia offline' });
+  } catch (e) { /* sem cache */ }
+  const falhas = itens.filter((i) => i.ok === false).length;
+  const marca = (ok) => (ok === true ? '✓' : ok === false ? '✗' : '•');
+  const cor = (ok) => (ok === true ? 'var(--verde, #00e676)' : ok === false ? 'var(--amarelo, #ffb300)' : 'var(--sec)');
+  const lista = itens.map((i) => `<li style="display:flex;gap:8px;margin:6px 0"><span style="color:${cor(i.ok)};font-weight:700">${marca(i.ok)}</span><span><span>${esc(i.titulo)}</span>${i.detalhe ? `<br><span class="peq sec">${esc(i.detalhe)}</span>` : ''}</span></li>`).join('');
+  await dialogo({
+    titulo: 'AUTOTESTE',
+    texto: falhas ? `${falhas} ${falhas === 1 ? 'ponto precisa' : 'pontos precisam'} de atenção.` : 'Tudo certo com a sincronização.',
+    conteudo: `<ul data-autoteste style="list-style:none;padding:0;margin:0;max-height:55vh;overflow:auto">${lista}</ul>`,
+    opcoes: [],
+    aoAbrir: (el) => { const c = el.querySelector('[data-cancelar]'); if (c) c.textContent = 'Fechar'; },
+  });
+}

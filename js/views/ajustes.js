@@ -221,12 +221,12 @@ function secaoSincronizacao() {
       <div class="campo"><label for="nv-chave">CHAVE PÚBLICA (ANON / PUBLISHABLE)</label><input id="nv-chave" class="entrada mono" autocomplete="off" value="${esc(c.chave || '')}"></div>
       <button type="button" class="btn sec2" data-acao="nv-projeto">SALVAR PROJETO</button>`;
   } else if (!nuvem.conectado() && !c.emailPendente) {
-    corpo = `<span class="peq sec">Entre com seu e-mail. Chega um código; não precisa de senha.</span>
+    corpo = `${c.erro ? `<div class="aviso amarelo">${esc(c.erro)}</div>` : ''}<span class="peq sec">Entre com seu e-mail. Chega um e-mail com um link; não precisa de senha. Use o mesmo e-mail em todos os aparelhos, um aparelho de cada vez.</span>
       <div class="campo"><label for="nv-email">E-MAIL</label><input id="nv-email" class="entrada" type="email" inputmode="email" autocomplete="email"></div>
       <button type="button" class="btn" data-acao="nv-enviar">ENVIAR CÓDIGO</button>`;
   } else if (!nuvem.conectado()) {
-    corpo = `<span class="peq sec">E-mail enviado para ${esc(c.emailPendente)}. Ele chega em até alguns minutos; veja também o spam. Toque no link do e-mail, que ele volta para o app já conectado. Se o e-mail trouxer um código, digite aqui.</span>
-      <div class="campo"><label for="nv-cod">CÓDIGO</label><input id="nv-cod" class="entrada mono" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></div>
+    corpo = `${c.erro ? `<div class="aviso amarelo">${esc(c.erro)}</div>` : ''}<span class="peq sec">E-mail enviado para ${esc(c.emailPendente)}. Ele chega em até alguns minutos; veja também o spam. Toque no link do e-mail. Se o link abrir no navegador e não aqui, segure o link no e-mail, copie e cole abaixo. Só o e-mail MAIS NOVO vale.</span>
+      <div class="campo"><label for="nv-cod">LINK DO E-MAIL OU CÓDIGO</label><input id="nv-cod" class="entrada mono" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <div class="acoes">
         <button type="button" class="btn" data-acao="nv-entrar">ENTRAR</button>
         <button type="button" class="btn sec2" data-acao="nv-trocar">OUTRO E-MAIL</button>

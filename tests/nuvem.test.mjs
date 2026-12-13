@@ -17,6 +17,10 @@ globalThis.fetch = async (url, op = {}) => {
   const resp = (status, dados) => ({ ok: status < 300, status, text: async () => (dados === undefined ? '' : JSON.stringify(dados)) });
   if (u.pathname === '/auth/v1/otp') return resp(200, {});
   if (u.pathname === '/auth/v1/verify') {
+    if (corpo.token_hash) {
+      if (corpo.token_hash !== 'hash-bom') return resp(403, { msg: 'Email link is invalid or has expired' });
+      return resp(200, { access_token: 'acesso', refresh_token: 'renova', expires_in: 3600, user: { id: 'u1', email: 'pessoa@exemplo.com' } });
+    }
     if (corpo.token !== servidor.codigo) return resp(403, { msg: 'Token has expired or is invalid' });
     return resp(200, { access_token: 'acesso', refresh_token: 'renova', expires_in: 3600, user: { id: 'u1', email: corpo.email } });
   }
@@ -61,7 +65,7 @@ test('entrar com código, subir os dados, receber de outro aparelho e juntar no 
   assert.equal(nuvem.configurada(), true);
   await assert.rejects(nuvem.enviarCodigo('sem-arroba'));
   await nuvem.enviarCodigo('Pessoa@Exemplo.com');
-  await assert.rejects(nuvem.confirmarCodigo('000000'), /Código errado/);
+  await assert.rejects(nuvem.confirmarCodigo('000000'), /vencido ou já usado/);
   await nuvem.confirmarCodigo('123 456');
   assert.equal(nuvem.conectado(), true);
   assert.equal(nuvem.cfg.sessao.email, 'pessoa@exemplo.com');
@@ -119,4 +123,21 @@ test('primeira conexão de um aparelho com dados próprios pede a escolha', asyn
   assert.equal(r.ok, true);
   assert.deepEqual(store.state.servicos.map((s) => s.id).sort(), ['L', 'R']);
   clearTimeout(nuvem.timer);
+});
+
+test('entra colando o link do e-mail, e avisa quando o link venceu', async () => {
+  await nuvem.sair().catch(() => {});
+  nuvem.cfg.emailPendente = 'pessoa@exemplo.com';
+  await assert.rejects(
+    nuvem.confirmarCodigo('https://x.supabase.co/auth/v1/verify?token=velho&type=magiclink&redirect_to=https://a.b/'),
+    /MAIS NOVO/,
+  );
+  await assert.rejects(nuvem.confirmarCodigo('https://exemplo.com/sem-token'), /não parece/);
+  await nuvem.confirmarCodigo('https://x.supabase.co/auth/v1/verify?token=hash-bom&type=magiclink&redirect_to=https://a.b/');
+  assert.equal(nuvem.conectado(), true);
+  assert.equal(nuvem.cfg.emailPendente, undefined);
+  await nuvem.sair().catch(() => {});
+  assert.equal(nuvem.entrarPeloHash('error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired'), 'erro');
+  assert.match(nuvem.cfg.erro, /MAIS NOVO/);
+  assert.equal(nuvem.conectado(), false);
 });

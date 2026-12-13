@@ -101,24 +101,46 @@ export const nuvem = {
     const q = volta ? `?redirect_to=${encodeURIComponent(volta)}` : '';
     await this.req('/auth/v1/otp' + q, { method: 'POST', body: { email: e, create_user: true } });
     this.cfg.emailPendente = e;
+    this.cfg.erro = null;
     this.gravar();
   },
 
+  // Aceita o código de 6 números, o link do e-mail colado, ou o endereço que o link abriu.
   async confirmarCodigo(codigo) {
-    const email = this.cfg.emailPendente;
-    const token = String(codigo || '').replace(/\D/g, '');
-    if (!email) throw new Error('Peça o código primeiro.');
-    if (token.length < 6) throw new Error('O código tem 6 números ou mais.');
+    const texto = String(codigo || '').trim();
+    if (/access_token=|error=/.test(texto)) {
+      const r = this.entrarPeloHash(texto.slice(texto.indexOf('#') + 1));
+      if (r !== 'entrou') throw new Error(this.cfg.erro || 'Esse link não valeu. Peça outro.');
+      return;
+    }
+    let corpo;
+    const link = /^https?:\/\//i.test(texto) ? texto : '';
+    if (link) {
+      let u;
+      try { u = new URL(link); } catch (e) { throw new Error('Esse link não parece o do e-mail.'); }
+      const th = u.searchParams.get('token') || u.searchParams.get('token_hash');
+      if (!th) throw new Error('Esse link não parece o do e-mail. Copie o link do botão do e-mail.');
+      let tipo = u.searchParams.get('type') || 'email';
+      if (!/^(magiclink|signup|email|invite)$/.test(tipo)) tipo = 'email';
+      corpo = { type: tipo, token_hash: th };
+    } else {
+      const email = this.cfg.emailPendente;
+      const token = texto.replace(/\D/g, '');
+      if (!email) throw new Error('Peça o código primeiro.');
+      if (token.length < 6) throw new Error('Cole o link do e-mail ou digite o código.');
+      corpo = { type: 'email', email, token };
+    }
     let s;
     try {
-      s = await this.req('/auth/v1/verify', { method: 'POST', body: { type: 'email', email, token } });
+      s = await this.req('/auth/v1/verify', { method: 'POST', body: corpo });
     } catch (e) {
-      if (e.status && e.status < 500) throw new Error('Código errado ou vencido. Peça outro.');
+      if (e.status && e.status < 500) throw new Error('Link ou código vencido ou já usado. Só o e-mail MAIS NOVO vale, uma vez. Peça outro.');
       throw e;
     }
-    this.guardarSessao(s, email);
+    this.guardarSessao(s, this.cfg.emailPendente);
     delete this.cfg.emailPendente;
     this.cfg.jaSincronizou = false;
+    this.cfg.erro = null;
     this.gravar();
   },
 
@@ -128,14 +150,19 @@ export const nuvem = {
     if (typeof location === 'undefined') return null;
     const h = location.hash.replace(/^#/, '');
     if (!/(^|&)(access_token|error_description|error)=/.test(h)) return null;
+    const r = this.entrarPeloHash(h);
+    try { history.replaceState(null, '', location.pathname + location.search + '#ajustes'); } catch (e) { location.hash = '#ajustes'; }
+    return r;
+  },
+
+  entrarPeloHash(h) {
     const p = new URLSearchParams(h);
-    const limpar = () => {
-      try { history.replaceState(null, '', location.pathname + location.search + '#ajustes'); } catch (e) { location.hash = '#ajustes'; }
-    };
     if (!p.get('access_token') || !p.get('refresh_token') || !lerJWT(p.get('access_token')).sub) {
-      this.cfg.erro = 'O link do e-mail não valeu (pode ter vencido). Peça outro código.';
+      const venceu = /expired|invalid/i.test(`${p.get('error_code') || ''} ${p.get('error_description') || ''}`);
+      this.cfg.erro = venceu
+        ? 'Esse link venceu ou já foi usado. Cada pedido novo cancela o link anterior: use só o e-mail MAIS NOVO.'
+        : 'O link do e-mail não valeu. Peça outro.';
       this.gravar();
-      limpar();
       return 'erro';
     }
     const dados = lerJWT(p.get('access_token'));
@@ -149,7 +176,6 @@ export const nuvem = {
     this.cfg.jaSincronizou = false;
     this.cfg.erro = null;
     this.gravar();
-    limpar();
     return 'entrou';
   },
 

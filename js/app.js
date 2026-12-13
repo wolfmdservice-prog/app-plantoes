@@ -2,7 +2,7 @@
 
 import { store } from './store.js';
 import { hoje, chaveMes } from './util.js';
-import { aplicarTema } from './ui.js';
+import { aplicarTema, prepararDownloads } from './ui.js';
 import * as calendario from './views/calendario.js';
 import * as dia from './views/dia.js';
 import * as plantao from './views/plantao.js';
@@ -10,6 +10,8 @@ import * as recebimentos from './views/recebimentos.js';
 import * as servicos from './views/servicos.js';
 import * as servico from './views/servico.js';
 import * as ajustes from './views/ajustes.js';
+
+prepararDownloads();
 import * as inicio from './views/inicio.js';
 
 const raiz = document.getElementById('app');

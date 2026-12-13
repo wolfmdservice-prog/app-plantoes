@@ -1,6 +1,6 @@
 // Ajustes: horários padrão, início da semana, feriados municipais, backup e apagar dados.
 
-import { store, exportar, validarBackup, estadoVazio, dadosExemplo, gerarOcorrencias } from '../store.js';
+import { store, exportar, textoBackup, validarBackup, estadoVazio, dadosExemplo, gerarOcorrencias } from '../store.js';
 import { feriadosNacionais } from '../feriados.js';
 import { esc, dataBR, hoje, difDias, SEMANA } from '../util.js';
 import { ICONES, CIRCUITO, cabecalhoSecao, barraInferior, dialogo, confirmar, aviso, baixarArquivo, TEMAS } from '../ui.js';
@@ -67,7 +67,7 @@ export function render(ctx) {
           <button type="button" class="btn" data-acao="exportar">EXPORTAR BACKUP</button>
           <button type="button" class="btn sec2" data-acao="importar">IMPORTAR BACKUP</button>
         </div>
-        <span class="peq sec">O backup é um arquivo de texto (JSON) com serviços, plantões, plantões fixos e recebimentos. Dá para salvar no Drive ou mandar para você mesmo.</span>
+        <span class="peq sec">O backup sai como arquivo de texto (.txt) com serviços, plantões, plantões fixos e recebimentos. Dá para salvar no Drive ou mandar para você mesmo, e importar de volta em qualquer aparelho.</span>
       </section>
 
       <section class="secao">
@@ -155,34 +155,57 @@ export function ligar(raiz) {
 }
 
 async function exportarBackup() {
-  const txt = exportar(store.state);
-  const nome = `plantoes-backup-${hoje()}.json`;
-  const baixou = baixarArquivo(nome, txt, 'application/json');
   const r = await dialogo({
     titulo: 'BACKUP',
-    texto: baixou
-      ? `Se o arquivo ${nome} não aparecer nos downloads, copie o texto abaixo e guarde (por exemplo, numa nota ou num e-mail para você).`
-      : 'Copie o texto abaixo e guarde (por exemplo, numa nota ou num e-mail para você).',
-    conteudo: `<textarea class="entrada mono" readonly rows="6" style="font-size:11px" aria-label="Texto do backup">${esc(txt)}</textarea>`,
-    opcoes: [{ valor: 'copiar', texto: 'Copiar texto' }, { valor: 'ok', texto: 'Já guardei', estilo: 'sec2' }],
+    texto: 'Escolha como guardar. O arquivo de texto (.txt) abre em qualquer celular ou computador e é o mesmo que você usa para importar.',
+    opcoes: [
+      { valor: 'txt', texto: 'Baixar arquivo de texto (.txt)' },
+      { valor: 'json', texto: 'Baixar arquivo .json', estilo: 'sec2' },
+      { valor: 'copiar', texto: 'Copiar o texto', estilo: 'sec2' },
+    ],
   });
-  if (r === 'copiar') {
+  if (!r) return;
+  const escolha = typeof r === 'string' ? r : r.valor;
+  const txt = textoBackup(store.state);
+  let ok = false;
+  if (escolha === 'copiar') {
     try {
       await navigator.clipboard.writeText(txt);
-      aviso('Backup copiado.');
+      ok = true;
+      aviso('Backup copiado. Cole numa nota ou num e-mail para você.');
     } catch (e) {
-      aviso('Não consegui copiar. Selecione o texto e copie à mão.');
-      return;
+      return mostrarTextoBackup(txt, 'Não consegui copiar sozinho. Selecione o texto abaixo e copie.');
+    }
+  } else {
+    const nome = `plantoes-backup-${hoje()}.${escolha === 'json' ? 'json' : 'txt'}`;
+    const res = await baixarArquivo(nome, escolha === 'json' ? exportar(store.state) : txt, escolha === 'json' ? 'application/json' : 'text/plain;charset=utf-8');
+    if (res === 'salvo') {
+      ok = true;
+      aviso(`Backup salvo: ${nome}. Procure nos downloads.`);
+    } else if (res === 'recusado') {
+      return aviso('Download cancelado. Nada foi salvo.');
+    } else {
+      return mostrarTextoBackup(txt, 'Não consegui baixar aqui. Copie o texto abaixo e guarde numa nota ou num e-mail para você.');
     }
   }
+  if (ok) store.mudar((st) => { st.ajustes.ultimoBackup = new Date().toISOString(); });
+}
+
+async function mostrarTextoBackup(txt, texto) {
+  const r = await dialogo({
+    titulo: 'BACKUP EM TEXTO',
+    texto,
+    conteudo: `<textarea class="entrada mono" readonly rows="8" style="font-size:11px" aria-label="Texto do backup">${esc(txt)}</textarea>`,
+    opcoes: [{ valor: 'ok', texto: 'Já guardei' }],
+  });
   if (r) store.mudar((st) => { st.ajustes.ultimoBackup = new Date().toISOString(); });
 }
 
 async function importarBackup() {
   const r = await dialogo({
     titulo: 'IMPORTAR BACKUP',
-    texto: 'Escolha o arquivo do backup ou cole o texto. Os dados atuais deste aparelho serão substituídos.',
-    conteudo: `<input type="file" accept=".json,application/json,text/plain" class="entrada" id="imp-arq" aria-label="Arquivo do backup">
+    texto: 'Escolha o arquivo do backup (.txt ou .json) ou cole o texto. Os dados atuais deste aparelho serão substituídos.',
+    conteudo: `<input type="file" accept=".txt,.json,text/plain,application/json" class="entrada" id="imp-arq" aria-label="Arquivo do backup">
       <textarea class="entrada mono" id="imp-txt" rows="5" style="font-size:11px" placeholder="…ou cole aqui o texto do backup" aria-label="Texto do backup"></textarea>`,
     aoAbrir: (el) => {
       el.querySelector('#imp-arq').addEventListener('change', async (e) => {
@@ -237,7 +260,9 @@ async function exportarAgenda() {
   const { texto, quantidade } = gerarICS(store.state, escolha === 'futuros' ? { desde: hoje() } : {});
   if (!quantidade) return aviso('Nenhum plantão para exportar.');
   const nome = `plantoes-${hoje()}.ics`;
-  const ok = baixarArquivo(nome, texto, 'text/calendar;charset=utf-8');
+  const res = await baixarArquivo(nome, texto, 'text/calendar;charset=utf-8');
+  if (res === 'recusado') return aviso('Download cancelado. Nada foi salvo.');
+  const ok = res === 'salvo';
   await dialogo({
     titulo: ok ? 'ARQUIVO PRONTO' : 'NÃO CONSEGUI BAIXAR',
     texto: ok

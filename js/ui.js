@@ -149,7 +149,28 @@ export function aviso(texto, acao) {
 
 // ---------- Baixar arquivo ----------
 
-export function baixarArquivo(nome, texto, tipo = 'text/plain;charset=utf-8') {
+// Dentro da prévia no Claude, o download passa pelo recurso "downloads" (o navegador comum é bloqueado ali).
+// Fora dela (app publicado), usa o link de download normal do navegador.
+let recursoDownloads = null;
+export function prepararDownloads() {
+  if (!recursoDownloads) {
+    const c = typeof window !== 'undefined' ? window.claude : null;
+    recursoDownloads = c && typeof c.use === 'function' ? Promise.resolve(c.use('downloads')).catch(() => null) : Promise.resolve(null);
+  }
+  return recursoDownloads;
+}
+
+// Devolve 'salvo', 'recusado' ou 'falhou'.
+export async function baixarArquivo(nome, texto, tipo = 'text/plain;charset=utf-8') {
+  const dl = await Promise.race([prepararDownloads(), new Promise((r) => setTimeout(() => r(null), 1500))]);
+  if (dl && typeof dl.save === 'function') {
+    try {
+      await dl.save({ filename: nome, data: texto });
+      return 'salvo';
+    } catch (e) {
+      return e && e.code === 'declined' ? 'recusado' : 'falhou';
+    }
+  }
   try {
     const blob = new Blob([texto], { type: tipo });
     const url = URL.createObjectURL(blob);
@@ -160,8 +181,8 @@ export function baixarArquivo(nome, texto, tipo = 'text/plain;charset=utf-8') {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    return true;
+    return 'salvo';
   } catch (e) {
-    return false;
+    return 'falhou';
   }
 }

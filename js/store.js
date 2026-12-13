@@ -449,10 +449,29 @@ export function exportar(state) {
   return JSON.stringify({ app: 'app-plantoes', exportadoEm: new Date().toISOString(), ...state }, null, 2);
 }
 
+// Backup em arquivo de texto (.txt): um cabeçalho legível e, depois, os dados em JSON.
+// O cabeçalho não tem chaves, para a importação achar o JSON do primeiro "{" ao último "}".
+export function textoBackup(state, agora = new Date()) {
+  const ativos = state.plantoes.filter(contaNoTotal).length;
+  const [y, m, d] = hoje().split('-');
+  const cab = [
+    'BACKUP DO APP DE PLANTÕES',
+    `Gerado em ${d}/${m}/${y} às ${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}.`,
+    `${state.servicos.length} serviços, ${ativos} plantões, ${(state.recorrencias || []).length} plantões fixos e ${(state.pagamentos || []).length} recebimentos registrados.`,
+    'Para restaurar: Ajustes > Backup > Importar backup, e escolha este arquivo (ou cole todo este texto).',
+    'Não edite as linhas abaixo.',
+    '',
+  ].join('\n');
+  return cab + exportar(state) + '\n';
+}
+
 export function validarBackup(txt) {
   let dados;
   try {
-    dados = JSON.parse(txt);
+    const t = String(txt || '');
+    const i = t.indexOf('{');
+    const j = t.lastIndexOf('}');
+    dados = JSON.parse(i >= 0 && j > i ? t.slice(i, j + 1) : t);
   } catch (e) {
     throw new Error('O arquivo não é um backup válido (JSON ilegível).');
   }

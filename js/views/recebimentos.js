@@ -151,8 +151,9 @@ export function ligar(raiz, ctx) {
     if (b.dataset.receber) return receber(b.dataset.receber);
     if (b.dataset.acao === 'relatorio') {
       const chave = mesDaRota(ctx);
-      const ok = baixarArquivo(`plantoes-relatorio-${chave}.csv`, relatorioMesCSV(store.state, chave, hoje()), 'text/csv;charset=utf-8');
-      aviso(ok ? 'Relatório baixado. Procure nos downloads.' : 'Não consegui baixar o arquivo neste navegador.');
+      baixarArquivo(`plantoes-relatorio-${chave}.csv`, relatorioMesCSV(store.state, chave, hoje()), 'text/csv;charset=utf-8').then((res) => {
+        aviso(res === 'salvo' ? 'Relatório baixado. Procure nos downloads.' : res === 'recusado' ? 'Download cancelado.' : 'Não consegui baixar o arquivo aqui.');
+      });
       return;
     }
     if (b.dataset.desfazer) {

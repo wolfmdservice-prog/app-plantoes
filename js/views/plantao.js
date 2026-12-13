@@ -378,7 +378,8 @@ async function salvar() {
   const erro = validar();
   if (erro) return aviso(erro);
   const dados = dadosDoForm(st);
-  const voltarPara = `#dia-${f.data}`;
+  // Depois de salvar, volta ao calendário do mês do plantão.
+  const voltarPara = `#calendario-${chaveMes(f.data)}`;
 
   // Novo plantão
   if (!f.id) {

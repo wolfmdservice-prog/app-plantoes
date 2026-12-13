@@ -6,6 +6,13 @@ import { nomeFeriado } from '../feriados.js';
 import { parseData, ymd, inicioSemana, difDias, diasNoMes, somaDias, somaMesChave, chaveMes, SEMANA_CURTA, MESES, reais, reaisCurto, esc, dataBR } from '../util.js';
 import { ICONES, CIRCUITO, bolinha, barraInferior, aviso } from '../ui.js';
 
+// Serviço usado no toque longo: o escolhido na faixa LANÇAMENTO RÁPIDO,
+// ou o último usado, ou o primeiro ativo.
+function servicoRapido(st) {
+  const ok = (id) => { const x = id && servicoPorId(st, id); return x && x.ativo !== false ? x : null; };
+  return ok(st.ajustes.rapidoServico) || ok(st.ajustes.ultimoServico) || st.servicos.find((x) => x.ativo !== false) || null;
+}
+
 function mesDaRota(ctx) {
   return /^\d{4}-\d{2}$/.test(ctx.rota.arg) ? ctx.rota.arg : ctx.mesAtual;
 }
@@ -101,6 +108,19 @@ export function render(ctx) {
   const legenda = ativos.map((s) => `<button type="button" class="serv-chip" data-alternar="${esc(s.id)}" aria-pressed="${!ocultos.has(s.id)}">
       ${bolinha(s.cor)}<b>${esc(s.sigla || '?')}</b><span class="sec">${esc(s.nome)}</span></button>`).join('');
 
+  const sr = servicoRapido(st);
+  const p24 = st.ajustes.rapidoPeriodo === '24h';
+  const rapido = sr ? `<section class="rapido" aria-label="Lançamento rápido">
+      <span class="rotulo">TOQUE LONGO LANÇA</span>
+      <div class="servs" role="radiogroup" aria-label="Serviço do lançamento rápido">${ativos.map((s) => `<button type="button" class="serv-chip" role="radio" data-rapido="${esc(s.id)}" aria-checked="${s.id === sr.id}">
+        ${bolinha(s.cor)}<b>${esc(s.sigla || '?')}</b></button>`).join('')}</div>
+      <div class="seg" role="radiogroup" aria-label="Período do lançamento rápido">
+        <button type="button" role="radio" aria-checked="${!p24}" data-rapido-periodo="faixa">${ICONES.sol}${ICONES.lua} FAIXA TOCADA</button>
+        <button type="button" role="radio" aria-checked="${p24}" data-rapido-periodo="24h">24H</button>
+      </div>
+      <span class="peq sec">${esc(sr.sigla || '?')} · ${p24 ? '24h em qualquer faixa' : 'dia ou noite, conforme a faixa que você segurar'}</span>
+    </section>` : '';
+
   const r = resumoMes(st, chave, ctx.hoje);
   const ehAtual = chave === ctx.mesAtual;
   const diaNovo = ehAtual ? ctx.hoje : primeiro;
@@ -122,6 +142,7 @@ export function render(ctx) {
       <div class="semana" aria-hidden="true">${cab.join('')}</div>
       <div class="grade">${celulas.join('')}</div>
     </section>
+    ${rapido}
     <section class="legenda" aria-label="Legenda">
       ${legenda ? `<div class="servs">${legenda}</div>` : `<a class="vazio" href="#servico-novo">${ICONES.mais} Cadastrar o primeiro serviço</a>`}
       <div class="simbolos">
@@ -132,13 +153,20 @@ export function render(ctx) {
         <span><span aria-hidden="true" style="color:var(--texto);text-decoration:underline dashed;text-underline-offset:3px">15</span> FERIADO</span>
       </div>
     </section>
-    <p class="dica">Toque num dia para ver os plantões. Segure a faixa de dia ou de noite para lançar um plantão rápido.</p>
+    <p class="dica">Toque num dia para ver os plantões. Segure a faixa de dia ou de noite para lançar um plantão rápido; o que ele lança você escolhe logo abaixo do calendário.</p>
     ${barraInferior('calendario', `#novo-${diaNovo}`)}
   </div>`;
 }
 
 export function ligar(raiz, ctx) {
   const chave = mesDaRota(ctx);
+
+  raiz.querySelectorAll('[data-rapido]').forEach((b) => b.addEventListener('click', () => {
+    store.mudar((st) => { st.ajustes.rapidoServico = b.dataset.rapido; });
+  }));
+  raiz.querySelectorAll('[data-rapido-periodo]').forEach((b) => b.addEventListener('click', () => {
+    store.mudar((st) => { st.ajustes.rapidoPeriodo = b.dataset.rapidoPeriodo; });
+  }));
 
   raiz.querySelectorAll('[data-alternar]').forEach((b) => b.addEventListener('click', () => {
     const id = b.dataset.alternar;
@@ -199,9 +227,8 @@ export function ligar(raiz, ctx) {
 
 function lancamentoRapido(data, periodo) {
   const st = store.state;
-  let sid = st.ajustes.ultimoServico;
-  let s = sid && servicoPorId(st, sid);
-  if (!s || s.ativo === false) s = st.servicos.find((x) => x.ativo !== false);
+  const s = servicoRapido(st);
+  if (st.ajustes.rapidoPeriodo === '24h') periodo = '24h';
   if (!s) {
     location.hash = '#servico-novo';
     return;
@@ -216,7 +243,7 @@ function lancamentoRapido(data, periodo) {
   const quando = dataBR(data).slice(0, 5);
   aviso(unido
     ? `${s.sigla} dia + noite em ${quando} viraram 24h · ${reaisCurto(p.valor)}`
-    : `${s.sigla} ${periodo === 'dia' ? 'dia' : 'noite'} em ${quando} · ${reaisCurto(p.valor)}`, {
+    : `${s.sigla} ${periodo === 'dia' ? 'dia' : periodo === '24h' ? '24h' : 'noite'} em ${quando} · ${reaisCurto(p.valor)}`, {
     texto: 'DESFAZER',
     fazer: () => (unido ? store.voltar(antes) : store.mudar((stt) => excluirPlantao(stt, p.id))),
   });

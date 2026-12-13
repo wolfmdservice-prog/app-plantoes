@@ -142,6 +142,10 @@ a { color: var(--verde); }
 .mais { font-family: var(--mono); font-size: 9px; color: var(--sec); }
 .liga { position: absolute; width: 2px; height: 22px; top: 36px; }
 
+.rapido { display: flex; flex-direction: column; gap: 8px; margin: 12px 16px 0; padding: 10px 12px; border: 1px dashed var(--trilha2); border-radius: 4px; }
+.rapido .servs { display: flex; flex-wrap: wrap; gap: 6px; }
+.rapido .serv-chip[aria-checked="true"] { border-color: var(--verde); background: rgba(0, 230, 118, 0.12); box-shadow: 0 0 8px rgba(0, 230, 118, 0.3); }
+.rapido .seg button { flex: 1 1 0; }
 .legenda { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 0; }
 .legenda .servs { display: flex; flex-wrap: wrap; gap: 6px; }
 .serv-chip {

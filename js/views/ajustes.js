@@ -233,21 +233,22 @@ function secaoSincronizacao() {
       <div class="campo"><label for="nv-url">ENDEREÇO DO PROJETO</label><input id="nv-url" class="entrada mono" inputmode="url" autocomplete="off" placeholder="https://xxxx.supabase.co" value="${esc(c.url || '')}"></div>
       <div class="campo"><label for="nv-chave">CHAVE PÚBLICA (ANON / PUBLISHABLE)</label><input id="nv-chave" class="entrada mono" autocomplete="off" value="${esc(c.chave || '')}"></div>
       <button type="button" class="btn sec2" data-acao="nv-projeto">SALVAR PROJETO</button>`;
-  } else if (!nuvem.conectado() && !c.emailPendente) {
-    corpo = `${c.erro ? `<div class="aviso amarelo">${esc(c.erro)}</div>` : ''}<span class="peq sec">Entre com o mesmo e-mail e senha em todos os aparelhos. Ainda sem senha? Toque em Receber link no e-mail e, já conectado, crie a senha.</span>
-      <div class="campo"><label for="nv-email">E-MAIL</label><input id="nv-email" class="entrada" type="email" inputmode="email" autocomplete="username"></div>
+  } else if (!nuvem.conectado()) {
+    // Entrada com senha sempre à mostra; o link do e-mail fica como reserva.
+    const pend = c.emailPendente;
+    corpo = `${c.erro ? `<div class="aviso amarelo">${esc(c.erro)}</div>` : ''}<span class="peq sec">Entre com o mesmo e-mail e senha em todos os aparelhos. A senha é criada no aparelho que já está conectado, em Criar senha.</span>
+      <div class="campo"><label for="nv-email">E-MAIL</label><input id="nv-email" class="entrada" type="email" inputmode="email" autocomplete="username" value="${esc(pend || (c.sessao && c.sessao.email) || c.ultimoEmail || '')}"></div>
       <div class="campo"><label for="nv-senha">SENHA</label><input id="nv-senha" class="entrada" type="password" autocomplete="current-password"></div>
       <div class="acoes">
         <button type="button" class="btn" data-acao="nv-entrar-senha">ENTRAR</button>
         <button type="button" class="btn sec2" data-acao="nv-enviar">RECEBER LINK NO E-MAIL</button>
-      </div>`;
-  } else if (!nuvem.conectado()) {
-    corpo = `${c.erro ? `<div class="aviso amarelo">${esc(c.erro)}</div>` : ''}<span class="peq sec">E-mail enviado para ${esc(c.emailPendente)}. Ele chega em até alguns minutos; veja também o spam. Toque no link do e-mail. Se o link abrir no navegador e não aqui, segure o link no e-mail, copie e cole abaixo. Só o e-mail MAIS NOVO vale.</span>
+      </div>
+      ${pend ? `<span class="peq sec">Link enviado para ${esc(pend)}. Se o link abrir no navegador e não aqui, segure o link no e-mail, copie sem abrir e cole abaixo. Só o e-mail MAIS NOVO vale.</span>
       <div class="campo"><label for="nv-cod">LINK DO E-MAIL OU CÓDIGO</label><input id="nv-cod" class="entrada mono" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <div class="acoes">
-        <button type="button" class="btn" data-acao="nv-entrar">ENTRAR</button>
-        <button type="button" class="btn sec2" data-acao="nv-trocar">OUTRO E-MAIL</button>
-      </div>`;
+        <button type="button" class="btn sec2" data-acao="nv-entrar">ENTRAR COM O LINK</button>
+        <button type="button" class="btn sec2" data-acao="nv-trocar">CANCELAR LINK</button>
+      </div>` : ''}`;
   } else {
     corpo = `<span class="peq sec">Conectado como ${esc((c.sessao && c.sessao.email) || '')}. Sincroniza sozinho ao abrir o app e depois de cada alteração.</span>
       <div class="${c.erro ? 'aviso amarelo' : 'peq sec'}" data-sync-status>${esc(textoStatusSync())}</div>

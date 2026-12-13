@@ -418,13 +418,21 @@ export function arquivarServico(state, id, arquivar = true) {
 
 // ---------- Pagamentos ----------
 
-export function marcarRecebido(state, loteId, valorRecebido, dataRecebida = hoje()) {
+// extra: { previsto, diferenca, motivo }. A diferença só é guardada se você escolheu registrá-la.
+export function marcarRecebido(state, loteId, valorRecebido, dataRecebida = hoje(), extra = {}) {
   const [servicoId, data] = loteId.split('|');
   for (const p of state.plantoes) {
     if (p.servicoId === servicoId && p.dataPagamento === data && p.status !== 'cancelado' && p.status !== 'trocado') p.status = 'pago';
   }
   state.pagamentos = state.pagamentos.filter((r) => r.id !== loteId);
-  state.pagamentos.push({ id: loteId, servicoId, dataPrevista: data, valorRecebido: arred(valorRecebido), dataRecebida });
+  const reg = { id: loteId, servicoId, dataPrevista: data, valorRecebido: arred(valorRecebido), dataRecebida };
+  if (Number.isFinite(Number(extra.previsto))) reg.previsto = arred(Number(extra.previsto));
+  if (extra.registrarDiferenca && Number.isFinite(reg.previsto)) {
+    reg.diferenca = arred(reg.valorRecebido - reg.previsto);
+    const motivo = String(extra.motivo || '').trim();
+    if (motivo) reg.motivo = motivo.slice(0, 120);
+  }
+  state.pagamentos.push(reg);
 }
 
 export function desmarcarRecebido(state, loteId, hojeStr = hoje()) {

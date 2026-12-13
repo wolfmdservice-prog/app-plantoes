@@ -1,6 +1,6 @@
 // Detalhe de um dia: plantões separados em DIA e NOITE.
 
-import { mapaServicos, faixaDoPlantao, horasDoPlantao, contaNoTotal, horariosPadrao, STATUS } from '../calculos.js';
+import { mapaServicos, faixaDoPlantao, horasDoPlantao, contaNoTotal, horariosPadrao, STATUS, contarPlantoes } from '../calculos.js';
 import { nomeFeriado } from '../feriados.js';
 import { REGRA_PADRAO } from '../regras.js';
 import { parseData, somaDias, chaveMes, diaSemana, SEMANA, MESES, MESES_CURTOS, dataBR, reais, reaisCurto, esc, pad2 } from '../util.js';
@@ -79,7 +79,7 @@ export function render(ctx) {
       <section class="chip" style="margin:0" aria-label="Resumo do dia">
         <div class="borda"><div class="miolo">
           <div class="trio">
-            <div><span class="rotulo">PLANTÕES</span><b>${validos.length}</b></div>
+            <div><span class="rotulo">PLANTÕES</span><b>${contarPlantoes(validos)}</b></div>
             <div><span class="rotulo">HORAS</span><b>${horas(totH)}</b></div>
             <div><span class="rotulo">VALOR</span><b>${reaisCurto(totV)}</b></div>
           </div>

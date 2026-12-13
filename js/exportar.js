@@ -1,6 +1,6 @@
 // Exportações: agenda (.ics, para o Google Agenda) e relatório do mês (.csv, para planilha).
 
-import { mapaServicos, contaNoTotal, horasDoPlantao, liquido, resumoMes, STATUS, PERIODOS } from './calculos.js';
+import { mapaServicos, contaNoTotal, horasDoPlantao, liquido, resumoMes, STATUS, PERIODOS, contarPlantoes } from './calculos.js';
 import { somaDias, diaSemana, SEMANA_CURTA, dataBR, MESES } from './util.js';
 import { nomeTipoPagamento } from './store.js';
 
@@ -125,12 +125,14 @@ export function relatorioMesCSV(state, chave, hojeStr) {
   linha('Total', '', rB.plantoes, numero(rB.horas, 1), numero(rB.produzido), numero(rL.produzido));
   linha('');
   linha('PAGAMENTOS PREVISTOS PARA O MÊS');
-  linha('Data prevista', 'Serviço', 'Tipo de pagamento', 'Plantões incluídos', 'Bruto', 'Líquido', 'Situação', 'Valor recebido', 'Data recebida');
+  linha('Data prevista', 'Serviço', 'Tipo de pagamento', 'Plantões incluídos', 'Bruto previsto', 'Líquido previsto', 'Situação', 'Valor recebido', 'Data recebida', 'Diferença registrada', 'Motivo');
   for (const l of rB.lotes) {
     const s = servs.get(l.servicoId) || {};
     const sit = l.recebido ? 'Recebido' : l.vencido ? 'Vencido' : l.parcial ? 'Parcial' : 'A receber';
-    linha(dataBR(l.data), s.nome || '', nomeTipoPagamento(s.tipoPagamento), l.plantoes.length, numero(l.bruto), numero(l.liquido), sit,
-      l.registro ? numero(l.registro.valorRecebido) : '', l.registro ? dataBR(l.registro.dataRecebida) : '');
+    const reg = l.registro;
+    linha(dataBR(l.data), s.nome || '', nomeTipoPagamento(s.tipoPagamento), contarPlantoes(l.plantoes), numero(l.previstoBruto), numero(l.previstoLiquido), sit,
+      reg ? numero(reg.valorRecebido) : '', reg ? dataBR(reg.dataRecebida) : '',
+      reg && Number.isFinite(reg.diferenca) ? numero(reg.diferenca) : '', (reg && reg.motivo) || '');
   }
   if (!rB.lotes.length) linha('Nenhum pagamento previsto neste mês.');
   linha('Total a receber no mês', '', '', '', numero(rB.aReceber.total), numero(rL.aReceber.total));

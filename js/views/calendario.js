@@ -1,7 +1,7 @@
 // Tela principal: resumo do mês, calendário com faixas DIA/NOITE e legenda.
 
 import { store, salvarPlantao, servicoPorId, excluirPlantao, unir24h } from '../store.js';
-import { resumoMes, lotes, faixaDoPlantao, contaNoTotal, mapaServicos } from '../calculos.js';
+import { resumoMes, lotes, faixaDoPlantao, contaNoTotal, mapaServicos, contarPlantoes } from '../calculos.js';
 import { nomeFeriado } from '../feriados.js';
 import { parseData, ymd, inicioSemana, difDias, diasNoMes, somaDias, somaMesChave, chaveMes, SEMANA_CURTA, MESES, reais, reaisCurto, esc, dataBR } from '../util.js';
 import { ICONES, CIRCUITO, bolinha, barraInferior, aviso } from '../ui.js';
@@ -92,7 +92,8 @@ export function render(ctx) {
     const fer = nomeFeriado(d, st.feriadosExtras);
     const pg = diasPagamento.has(d);
     const descr = [`${num} de ${MESES[parseData(d).m - 1]}`];
-    if (lista.length) descr.push(`${lista.length} ${lista.length === 1 ? 'plantão' : 'plantões'}`);
+    const nPl = contarPlantoes(lista.filter(contaNoTotal));
+    if (nPl) descr.push(`${nPl} ${nPl === 1 ? 'plantão' : 'plantões'}`);
     if (fer) descr.push(`feriado: ${fer}`);
     if (pg) descr.push('dia de pagamento');
     if (d === ctx.hoje) descr.push('hoje');

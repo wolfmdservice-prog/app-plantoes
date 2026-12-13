@@ -34,6 +34,15 @@ export function horarioDoPeriodo(periodo, ajustes) {
   return h[periodo] || h.dia;
 }
 
+// Contagem em plantões inteiros: 12 h = 1 plantão, 24 h = 2. Sem frações; um plantão curto conta 1.
+export function plantoesEquivalentes(p) {
+  return Math.max(1, Math.round(horasDoPlantao(p) / 12));
+}
+
+export function contarPlantoes(lista) {
+  return lista.reduce((t, p) => t + plantoesEquivalentes(p), 0);
+}
+
 export function horasDoPlantao(p) {
   if (p.periodo === '24h') return 24;
   if (p.inicio && p.fim) return duracaoHoras(p.inicio, p.fim);
@@ -99,6 +108,10 @@ export function lotes(state, hojeStr) {
       bruto += b; liq += l;
       if (p.status === 'pago' || reg) { pagoB += b; pagoL += l; }
     }
+    const previstoBruto = arred(bruto), previstoLiquido = arred(liq);
+    // Recebido: vale o valor que caiu na conta, não o previsto.
+    const valorReal = reg && Number.isFinite(Number(reg.valorRecebido)) ? arred(Number(reg.valorRecebido)) : null;
+    if (valorReal !== null) { bruto = liq = pagoB = pagoL = valorReal; }
     const recebido = !!reg || g.plantoes.every((p) => p.status === 'pago');
     const parcial = !recebido && pagoB > 0;
     const vencido = !recebido && g.data < hojeStr;
@@ -109,6 +122,8 @@ export function lotes(state, hojeStr) {
       liquido: arred(liq),
       pagoBruto: arred(pagoB),
       pagoLiquido: arred(pagoL),
+      previstoBruto,
+      previstoLiquido,
       recebido,
       parcial,
       vencido,
@@ -142,14 +157,14 @@ export function resumoMes(state, chave, hojeStr, modo = 'bruto') {
     produzido += v; horas += h;
     if (!porServico.has(p.servicoId)) porServico.set(p.servicoId, { servicoId: p.servicoId, plantoes: 0, horas: 0, valor: 0 });
     const r = porServico.get(p.servicoId);
-    r.plantoes += 1; r.horas += h; r.valor += v;
+    r.plantoes += plantoesEquivalentes(p); r.horas += h; r.valor += v;
   }
   return {
     chave,
     lotes: L,
     aReceber: { total: arred(total), recebido: arred(recebido), vencido: arred(vencido), previsto: arred(previsto) },
     produzido: arred(produzido),
-    plantoes: doMes.length,
+    plantoes: contarPlantoes(doMes),
     horas: arred(horas),
     porServico: [...porServico.values()].map((r) => ({ ...r, valor: arred(r.valor), horas: arred(r.horas) })),
   };
@@ -194,7 +209,7 @@ export function totalAno(state, ano, hojeStr, modo = 'bruto') {
     if (!contaNoTotal(p) || !p.data.startsWith(anoStr)) continue;
     const r = linha(p.servicoId);
     const s = servs.get(p.servicoId);
-    r.plantoes += 1;
+    r.plantoes += plantoesEquivalentes(p);
     r.horas += horasDoPlantao(p);
     r.produzido += modo === 'liquido' ? liquido(p.valor, s) : Number(p.valor) || 0;
   }
@@ -203,7 +218,7 @@ export function totalAno(state, ano, hojeStr, modo = 'bruto') {
     if (l.recebido) {
       const dataRec = (l.registro && l.registro.dataRecebida) || l.data;
       if (!dataRec.startsWith(anoStr)) continue;
-      linha(l.servicoId).recebido += l.registro && Number.isFinite(Number(l.registro.valorRecebido)) ? Number(l.registro.valorRecebido) : v;
+      linha(l.servicoId).recebido += v; // já é o valor recebido quando há registro
     } else if (l.data.startsWith(anoStr)) {
       const falta = v - (modo === 'liquido' ? l.pagoLiquido : l.pagoBruto);
       const r = linha(l.servicoId);

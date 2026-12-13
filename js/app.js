@@ -2,6 +2,7 @@
 
 import { store } from './store.js';
 import { hoje, chaveMes } from './util.js';
+import { aplicarTema } from './ui.js';
 import * as calendario from './views/calendario.js';
 import * as dia from './views/dia.js';
 import * as plantao from './views/plantao.js';
@@ -40,6 +41,7 @@ function desenhar() {
     visita++;
     ultimaRota = chave;
   }
+  aplicarTema(st.ajustes && st.ajustes.tema);
   const ctx = { st, rota, visita, hoje: hoje(), mesAtual: chaveMes(hoje()) };
   raiz.innerHTML = tela.render(ctx);
   if (tela.ligar) tela.ligar(raiz, ctx);

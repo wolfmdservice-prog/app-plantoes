@@ -3,7 +3,7 @@
 import { store, exportar, validarBackup, estadoVazio, dadosExemplo, gerarOcorrencias } from '../store.js';
 import { feriadosNacionais } from '../feriados.js';
 import { esc, dataBR, hoje, difDias, SEMANA } from '../util.js';
-import { ICONES, CIRCUITO, cabecalhoSecao, barraInferior, dialogo, confirmar, aviso, baixarArquivo } from '../ui.js';
+import { ICONES, CIRCUITO, cabecalhoSecao, barraInferior, dialogo, confirmar, aviso, baixarArquivo, TEMAS } from '../ui.js';
 import { gerarICS } from '../exportar.js';
 
 function diasDesdeBackup(st) {
@@ -27,6 +27,14 @@ export function render(ctx) {
     </header>
     <div class="conteudo">
       ${store.semArmazenamento ? '<div class="aviso amarelo">Este navegador não deixa o app guardar dados. O que você lançar some ao fechar. Na versão instalada isso não acontece.</div>' : ''}
+
+      <section class="secao">
+        ${cabecalhoSecao('VISUAL')}
+        <div class="temas" role="radiogroup" aria-label="Visual do app">${TEMAS.map((t) => `<button type="button" class="tema-op" role="radio" data-tema="${t.id}" aria-checked="${(a.tema || 'circuito') === t.id}">
+          <span class="amostra" aria-hidden="true">${t.cores.map((c) => `<span style="background:${c}"></span>`).join('')}</span>
+          <b>${esc(t.nome)}</b><small>${esc(t.desc)}</small></button>`).join('')}</div>
+        <span class="peq sec">Muda só as cores. Telas, botões e funções continuam iguais.</span>
+      </section>
 
       <section class="secao">
         ${cabecalhoSecao('HORÁRIOS PADRÃO')}
@@ -106,6 +114,11 @@ export function ligar(raiz) {
     const b = e.target.closest('button');
     if (!b) return;
     const ds = b.dataset;
+    if (ds.tema) {
+      const t = TEMAS.find((x) => x.id === ds.tema);
+      store.mudar((st) => { st.ajustes.tema = ds.tema; });
+      return aviso(`Visual ${t ? t.nome : ''} aplicado.`);
+    }
     if (ds.semana) return store.mudar((st) => { st.ajustes.semanaComeca = Number(ds.semana); });
     if (ds.removerFeriado) {
       return store.mudar((st) => { st.feriadosExtras = st.feriadosExtras.filter((x) => x.data !== ds.removerFeriado); });
@@ -197,7 +210,7 @@ async function novoFeriado() {
     titulo: 'FERIADO MUNICIPAL',
     conteudo: `<div class="campo"><label for="fe-d">DATA</label><input id="fe-d" class="entrada mono" type="date"></div>
       <div class="campo"><label for="fe-n">NOME</label><input id="fe-n" class="entrada" placeholder="Aniversário da cidade"></div>
-      <label class="interruptor" style="cursor:pointer"><span>Repete todo ano</span><input type="checkbox" id="fe-a" checked style="width:22px;height:22px;accent-color:#00E676"></label>`,
+      <label class="interruptor" style="cursor:pointer"><span>Repete todo ano</span><input type="checkbox" id="fe-a" checked style="width:22px;height:22px;accent-color:var(--verde)"></label>`,
     opcoes: [{ valor: 'ok', texto: 'Adicionar' }],
     coletar: (el) => ({ data: el.querySelector('#fe-d').value, nome: el.querySelector('#fe-n').value.trim(), anual: el.querySelector('#fe-a').checked }),
   });

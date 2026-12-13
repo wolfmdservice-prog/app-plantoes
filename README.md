@@ -9,10 +9,14 @@ Esta é a versão 1, para a web (PWA instalável no celular). A ideia é depois 
 - Calendário: resumo do mês (a receber, recebido, vencido, previsto, produzido, plantões e horas), grade com faixas DIA/NOITE, bolinhas por serviço, `$` nos dias de pagamento, feriados sublinhados, legenda que liga e desliga serviços. Deslize para trocar de mês. Segure uma faixa para lançar um plantão rápido; a faixa LANÇAMENTO RÁPIDO abaixo do calendário escolhe o serviço e se lança dia ou noite (conforme a faixa) ou 24h. Salvar um plantão volta ao calendário do mês dele.
 - Dia: plantões do dia separados em DIA e NOITE, com horário, valor, data de pagamento e status.
 - Plantão: novo e edição. Serviço, período (dia, noite, 24 h, personalizado), valor sugerido editável, data de pagamento calculada, status, aviso de conflito, duplicar, excluir e Repetir (plantão fixo semanal, por ciclo como 12x36, ou mensal). Mudanças em plantão fixo perguntam: só este, este e os próximos, ou todos. Mudar a data de um plantão fixo move só aquela ocorrência (o dia mostra "movido de"). Dia + noite do mesmo serviço na mesma data viram um plantão de 24h ao salvar (valor de 24h do serviço, ou a soma se algum valor foi digitado); cancelado, trocado e pago ficam de fora, duas séries fixas não se unem, e o aviso traz DESFAZER (lançamento rápido) ou SEPARAR (formulário). Dá para desligar em Ajustes.
-- Recebimentos: total bruto ou líquido do mês, pagamentos agrupados por serviço e data, "Marcar recebido" (com o valor real que caiu), pendências vencidas, produzido por serviço, projeção de 6 meses, total do ano por serviço (produzido, recebido e a receber, para o imposto de renda) e relatório do mês em planilha (.csv).
+- Recebimentos: total bruto ou líquido do mês, pagamentos agrupados por serviço e data, "Marcar recebido" (fica registrado o valor que você digita, e esse valor passa a valer nos totais; opcionalmente registra a diferença do previsto, com motivo), pendências vencidas, produzido por serviço, projeção de 6 meses, total do ano por serviço (produzido, recebido e a receber, para o imposto de renda) e relatório do mês em planilha (.csv).
 - Serviços: lista, plantões fixos (pausar, retomar, encerrar) e arquivados.
 - Serviço: nome, sigla, cor, local, tipo de pagamento (PJ, Dividendos da Sociedade Médica, Cooperativa, RPA, CLT ou Outro), valores, desconto, regra de pagamento e ajuste de dia útil. Ao mudar a regra, oferece recalcular os plantões ainda não pagos.
-- Ajustes: horários padrão, unir dia + noite em 24h (liga e desliga), primeiro dia da semana, backup (exportar e importar JSON), exportar plantões para o Google Agenda (.ics), feriados municipais, apagar dados.
+- Ajustes: visual (5 opções de cores: Circuito, Clínico claro, Azul noturno, Âmbar e Grafite; só muda as cores), horários padrão, unir dia + noite em 24h (liga e desliga), primeiro dia da semana, backup (exportar e importar JSON), exportar plantões para o Google Agenda (.ics), feriados municipais, apagar dados.
+
+## Contagem de plantões
+
+Plantões são contados sempre em números inteiros: 12 h = 1 plantão, 24 h = 2. Plantão curto conta 1; personalizado arredonda pelas horas (horas ÷ 12).
 
 ## Regras de pagamento
 

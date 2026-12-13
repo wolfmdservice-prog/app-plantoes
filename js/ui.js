@@ -25,10 +25,27 @@ export const ICONES = {
   lua: `<svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true" style="stroke-width:1.8px"><path d="M13.5 9.8A5.8 5.8 0 1 1 6.2 2.5a4.6 4.6 0 0 0 7.3 7.3z"/></svg>`,
   solMini: `<svg width="8" height="8" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true" style="stroke-width:1.8px;stroke-linecap:round"><circle cx="8" cy="8" r="3"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6L13 13M3 13l1.4-1.4M11.6 4.4L13 3"/></svg>`,
   luaMini: `<svg width="8" height="8" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true" style="stroke-width:1.8px"><path d="M13.5 9.8A5.8 5.8 0 1 1 6.2 2.5a4.6 4.6 0 0 0 7.3 7.3z"/></svg>`,
-  chip: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#00E676" aria-hidden="true" style="stroke-width:1.4px"><rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5" fill="#00E676" stroke="none"/><path d="M9 2v4M12 2v4M15 2v4M9 18v4M12 18v4M15 18v4M2 9h4M2 12h4M2 15h4M18 9h4M18 12h4M18 15h4"/></svg>`,
+  chip: `<svg class="marca-chip" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true" style="stroke-width:1.4px"><rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5" fill="currentColor" stroke="none"/><path d="M9 2v4M12 2v4M15 2v4M9 18v4M12 18v4M15 18v4M2 9h4M2 12h4M2 15h4M18 9h4M18 12h4M18 15h4"/></svg>`,
 };
 
-export const CIRCUITO = `<svg class="circuito" aria-hidden="true" width="210" height="120" viewBox="0 0 210 120" fill="none" stroke="#143A2B" style="stroke-width:1.2px"><path d="M210 14H160L146 28H104"/><path d="M210 36H174L162 48H120"/><path d="M210 104H186L170 88H134"/><circle cx="101" cy="28" r="3"/><circle cx="117" cy="48" r="3"/><circle cx="131" cy="88" r="3"/></svg>`;
+export const CIRCUITO = `<svg class="circuito" aria-hidden="true" width="210" height="120" viewBox="0 0 210 120" fill="none" style="stroke-width:1.2px"><path d="M210 14H160L146 28H104"/><path d="M210 36H174L162 48H120"/><path d="M210 104H186L170 88H134"/><circle cx="101" cy="28" r="3"/><circle cx="117" cy="48" r="3"/><circle cx="131" cy="88" r="3"/></svg>`;
+
+// Visuais do app (Ajustes › Visual). Só as cores mudam.
+export const TEMAS = [
+  { id: 'circuito', nome: 'Circuito', desc: 'Escuro, verde neon (padrão)', cores: ['#050807', '#0B1210', '#00E676', '#D7F5E6'] },
+  { id: 'claro', nome: 'Clínico claro', desc: 'Fundo claro, bom no sol', cores: ['#F3F6F5', '#FFFFFF', '#00875A', '#10231B'] },
+  { id: 'azul', nome: 'Azul noturno', desc: 'Escuro, azul suave', cores: ['#050A12', '#0B1420', '#4FC3F7', '#DCEBF7'] },
+  { id: 'ambar', nome: 'Âmbar', desc: 'Escuro, âmbar quente', cores: ['#0A0704', '#140E07', '#FFB300', '#F7EBD3'] },
+  { id: 'grafite', nome: 'Grafite', desc: 'Cinza neutro, discreto', cores: ['#0C0C0E', '#151518', '#8AB4F8', '#E8EAED'] },
+];
+
+export function aplicarTema(id) {
+  const t = TEMAS.find((x) => x.id === id) || TEMAS[0];
+  const html = document.documentElement;
+  if (t.id === 'circuito') delete html.dataset.tema; else html.dataset.tema = t.id;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', t.cores[0]);
+}
 
 export function bolinha(cor, tam = 8) {
   return `<span class="bol" style="color:${esc(cor)};width:${tam}px;height:${tam}px"></span>`;

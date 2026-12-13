@@ -1,9 +1,9 @@
 // Recebimentos: total do mês, pagamentos por data, pendências, produzido e projeção.
 
 import { store, marcarRecebido, desmarcarRecebido, nomeTipoPagamento } from '../store.js';
-import { resumoMes, pendencias, projecao, mapaServicos, totalAno } from '../calculos.js';
+import { resumoMes, pendencias, projecao, mapaServicos, totalAno, contarPlantoes } from '../calculos.js';
 import { relatorioMesCSV } from '../exportar.js';
-import { parseData, somaMesChave, MESES, MESES_CURTOS, dataBR, reais, reaisCurto, esc, pad2, lerValor, valorEditavel, hoje } from '../util.js';
+import { parseData, somaMesChave, MESES, MESES_CURTOS, dataBR, reais, reaisCurto, esc, pad2, lerValor, valorEditavel, hoje, arred } from '../util.js';
 import { ICONES, CIRCUITO, cabecalhoSecao, bolinha, barraInferior, dialogo, aviso, baixarArquivo } from '../ui.js';
 import { blocoResumo } from './calendario.js';
 
@@ -31,13 +31,16 @@ export function render(ctx) {
     const estado = l.recebido
       ? `<span class="status pago">RECEBIDO</span>`
       : `<button type="button" class="btn peq${l.vencido ? '' : ' sec2'}" data-receber="${esc(l.id)}">Marcar recebido</button>`;
-    const recebidoDif = l.registro && Math.abs(l.registro.valorRecebido - l.bruto) > 0.009;
+    const reg = l.registro;
+    const dif = reg && Number.isFinite(reg.diferenca) && Math.abs(reg.diferenca) > 0.009 ? reg.diferenca : null;
+    const sinal = (x) => (x > 0 ? '+' : '−') + reais(Math.abs(x));
     return `<div class="lote" style="${l.vencido ? 'border-color:var(--alerta)' : ''}">
       <div class="data"><b style="${l.vencido ? 'color:var(--alerta)' : ''}">${pad2(d)}</b><small>${MESES_CURTOS[mm - 1]}</small></div>
       <div class="meio">
         <span class="t">${bolinha(s.cor || '#8FB8A5')}<b class="mono">${esc(s.sigla || '?')}</b> ${esc(s.nome || '')}</span>
-        <span>${l.plantoes.length} ${l.plantoes.length === 1 ? 'plantão' : 'plantões'} · ${l.plantoes.map((p) => p.data.slice(8, 10) + '/' + p.data.slice(5, 7)).join(', ')}</span>
-        ${recebidoDif ? `<span>Recebido: ${reais(l.registro.valorRecebido)} em ${esc(dataBR(l.registro.dataRecebida))}</span>` : ''}
+        <span>${contarPlantoes(l.plantoes)} ${contarPlantoes(l.plantoes) === 1 ? 'plantão' : 'plantões'} · ${l.plantoes.map((p) => p.data.slice(8, 10) + '/' + p.data.slice(5, 7)).join(', ')}</span>
+        ${reg ? `<span>Recebido ${reais(reg.valorRecebido)} em ${esc(dataBR(reg.dataRecebida))}</span>` : ''}
+        ${dif !== null ? `<span style="color:${dif < 0 ? 'var(--alerta)' : 'var(--verde)'}">Diferença ${sinal(dif)} do previsto (${reais(reg.previsto)})${reg.motivo ? ` · ${esc(reg.motivo)}` : ''}</span>` : ''}
         ${l.vencido ? '<span style="color:var(--alerta)">Vencido</span>' : ''}
       </div>
       <div class="dir"><b>${reaisCurto(v)}</b>${estado}
@@ -167,18 +170,40 @@ async function receber(loteId) {
   const plantoes = st.plantoes.filter((p) => p.servicoId === servicoId && p.dataPagamento === data && p.status !== 'cancelado' && p.status !== 'trocado');
   const bruto = plantoes.reduce((t, p) => t + (Number(p.valor) || 0), 0);
   const liq = bruto * (1 - (Number(s.descontoPct) || 0) / 100);
+  const esperado = arred(s.descontoPct ? liq : bruto);
   const r = await dialogo({
     titulo: 'MARCAR RECEBIDO',
-    texto: `${s.nome || 'Serviço'} · ${plantoes.length} ${plantoes.length === 1 ? 'plantão' : 'plantões'} · previsto para ${dataBR(data)}.`,
+    texto: `${s.nome || 'Serviço'} · ${contarPlantoes(plantoes)} ${contarPlantoes(plantoes) === 1 ? 'plantão' : 'plantões'} · previsto para ${dataBR(data)}.`,
     conteudo: `<div class="campo"><label for="rc-v">VALOR QUE CAIU NA CONTA</label>
-        <input id="rc-v" class="entrada mono" inputmode="decimal" value="${esc(valorEditavel(s.descontoPct ? liq : bruto))}">
-        <span class="peq sec">Bruto ${reais(bruto)}${s.descontoPct ? ` · líquido esperado ${reais(liq)}` : ''}. Se veio diferente, digite o valor real.</span></div>
+        <input id="rc-v" class="entrada mono" inputmode="decimal" value="${esc(valorEditavel(esperado))}">
+        <span class="peq sec">Previsto ${reais(esperado)}${s.descontoPct ? ` (líquido; bruto ${reais(bruto)})` : ''}. Fica registrado o valor que você digitar aqui.</span></div>
       <div class="campo"><label for="rc-d">DATA EM QUE RECEBEU</label>
-        <input id="rc-d" class="entrada mono" type="date" value="${esc(hoje())}"></div>`,
+        <input id="rc-d" class="entrada mono" type="date" value="${esc(hoje())}"></div>
+      <label class="interruptor" style="cursor:pointer"><span>Registrar a diferença do previsto<br><span class="peq sec" id="rc-dif">Diferença: ${reais(0)}</span></span>
+        <input type="checkbox" id="rc-reg" style="width:22px;height:22px;accent-color:var(--verde)"></label>
+      <div class="campo" id="rc-mot-c" hidden><label for="rc-mot">MOTIVO (OPCIONAL)</label>
+        <input id="rc-mot" class="entrada" maxlength="120" placeholder="Ex.: glosa, imposto retido, atraso"></div>`,
+    aoAbrir: (el) => {
+      const v = el.querySelector('#rc-v'), cx = el.querySelector('#rc-reg');
+      const atual = () => {
+        const d = arred(lerValor(v.value) - esperado);
+        el.querySelector('#rc-dif').textContent = `Diferença: ${d > 0 ? '+' : d < 0 ? '−' : ''}${reais(Math.abs(d))}`;
+        el.querySelector('#rc-mot-c').hidden = !cx.checked;
+      };
+      v.addEventListener('input', atual);
+      cx.addEventListener('change', atual);
+      atual();
+    },
     opcoes: [{ valor: 'ok', texto: 'Confirmar recebimento' }],
-    coletar: (el) => ({ valor: lerValor(el.querySelector('#rc-v').value), data: el.querySelector('#rc-d').value || hoje() }),
+    coletar: (el) => ({
+      valor: lerValor(el.querySelector('#rc-v').value),
+      data: el.querySelector('#rc-d').value || hoje(),
+      registrarDiferenca: el.querySelector('#rc-reg').checked,
+      motivo: el.querySelector('#rc-mot').value,
+    }),
   });
   if (!r || !r.dados) return;
-  store.mudar((stt) => marcarRecebido(stt, loteId, r.dados.valor, r.dados.data));
+  const { valor, data: dataRec, registrarDiferenca, motivo } = r.dados;
+  store.mudar((stt) => marcarRecebido(stt, loteId, valor, dataRec, { previsto: esperado, registrarDiferenca, motivo }));
   aviso('Recebimento registrado.', { texto: 'DESFAZER', fazer: () => store.mudar((stt) => desmarcarRecebido(stt, loteId, hoje())) });
 }

@@ -157,6 +157,30 @@ function virarExcecao(state, p) {
   if (rec) rec.excecoes = [...new Set([...(rec.excecoes || []), p.dataOrigem || p.data])];
 }
 
+// Exclusão rápida de uma faixa: num plantão de 24h tira só o período tocado (o outro fica como 12h);
+// em qualquer outro, exclui o plantão (num plantão fixo, só o daquele dia).
+// Devolve o que sobrou (plantão de 12h) ou null quando o plantão saiu inteiro.
+export function tirarPeriodo(state, id, faixa) {
+  const p = state.plantoes.find((x) => x.id === id);
+  if (!p) return null;
+  if (p.periodo !== '24h' || (faixa !== 'dia' && faixa !== 'noite')) {
+    excluirSerie(state, id, 'este');
+    return null;
+  }
+  virarExcecao(state, p);
+  const manual = !!p.valorManual;
+  const resto = salvarPlantao(state, {
+    id,
+    periodo: faixa === 'dia' ? 'noite' : 'dia',
+    valor: manual ? arred((Number(p.valor) || 0) / 2) : null,
+    recorrenciaId: null,
+    dataOrigem: null,
+    naoUnir: false,
+  });
+  resto.valorManual = manual;
+  return resto;
+}
+
 // Une o par da data, se houver. Devolve o plantão de 24h ou null.
 export function unir24h(state, servicoId, data) {
   if (!unir24hLigado(state)) return null;

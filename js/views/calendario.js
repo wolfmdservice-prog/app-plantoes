@@ -1,6 +1,6 @@
 // Tela principal: resumo do mês, calendário com faixas DIA/NOITE e legenda.
 
-import { store, salvarPlantao, servicoPorId, excluirPlantao, excluirSerie, unir24h } from '../store.js';
+import { store, salvarPlantao, servicoPorId, excluirPlantao, tirarPeriodo, unir24h } from '../store.js';
 import { resumoMes, lotes, faixaDoPlantao, contaNoTotal, mapaServicos, contarPlantoes } from '../calculos.js';
 import { nomeFeriado } from '../feriados.js';
 import { parseData, ymd, inicioSemana, difDias, diasNoMes, somaDias, somaMesChave, chaveMes, SEMANA_CURTA, MESES, reais, reaisCurto, esc, dataBR } from '../util.js';
@@ -119,7 +119,7 @@ export function render(ctx) {
       <span class="rotulo">${modoExcluir ? 'TOQUE LONGO EXCLUI' : 'TOQUE LONGO LANÇA'}</span>
       <div class="servs" role="radiogroup" aria-label="O que o toque longo faz">${ativos.map((s) => `<button type="button" class="serv-chip" role="radio" data-rapido="${esc(s.id)}" aria-checked="${!modoExcluir && s.id === sr.id}">
         ${bolinha(s.cor)}<b>${esc(s.sigla || '?')}</b></button>`).join('')}<button type="button" class="serv-chip chip-excluir" role="radio" data-rapido-excluir aria-checked="${modoExcluir}">${ICONES.lixo}<b>EXCLUIR</b></button></div>
-      ${modoExcluir ? `<span class="peq sec">Segure a faixa de dia ou de noite para excluir o plantão dela. Plantão pago não sai por aqui. Toque num serviço para voltar a lançar.</span>` : `<div class="seg" role="radiogroup" aria-label="Período do lançamento rápido">
+      ${modoExcluir ? `<span class="peq sec">Segure a faixa de dia ou de noite para excluir só aquele período; num 24h, o outro período continua. Plantão pago não sai por aqui. Toque num serviço para voltar a lançar.</span>` : `<div class="seg" role="radiogroup" aria-label="Período do lançamento rápido">
         <button type="button" role="radio" aria-checked="${!p24}" data-rapido-periodo="faixa">${ICONES.sol}${ICONES.lua} FAIXA TOCADA</button>
         <button type="button" role="radio" aria-checked="${p24}" data-rapido-periodo="24h">24H</button>
       </div>
@@ -261,7 +261,7 @@ function lancamentoRapido(data, periodo) {
   });
 }
 
-// Segurar uma faixa no modo EXCLUIR: tira os plantões visíveis dessa faixa (um 24h sai inteiro).
+// Segurar uma faixa no modo EXCLUIR: tira só aquela faixa. Um 24h perde só o período tocado e vira 12h.
 function exclusaoRapida(data, faixa) {
   const st = store.state;
   const ocultos = new Set(st.ajustes.ocultos || []);
@@ -277,13 +277,11 @@ function exclusaoRapida(data, faixa) {
     return;
   }
   const antes = store.foto();
-  const nomes = alvos.map((p) => {
-    const s = servicoPorId(st, p.servicoId);
-    const f = faixaDoPlantao(p, st.ajustes);
-    return `${(s && s.sigla) || '?'} ${f === '24h' ? '24h' : f}`;
-  });
-  const ids = alvos.map((p) => p.id);
-  store.mudar((stt) => { for (const id of ids) excluirSerie(stt, id, 'este'); });
+  const itens = alvos.map((p) => ({ id: p.id, sigla: ((servicoPorId(st, p.servicoId) || {}).sigla) || '?', era24: faixaDoPlantao(p, st.ajustes) === '24h' }));
+  store.mudar((stt) => { for (const it of itens) tirarPeriodo(stt, it.id, faixa); });
   if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
-  aviso(`Excluído: ${nomes.join(', ')} em ${quando}`, { texto: 'DESFAZER', fazer: () => store.voltar(antes) });
+  const nome = faixa === 'dia' ? 'dia' : 'noite';
+  const resto = faixa === 'dia' ? 'noite' : 'dia';
+  const partes = itens.map((it) => (it.era24 ? `${it.sigla} ${nome} (ficou só a ${resto})` : `${it.sigla} ${nome}`));
+  aviso(`Excluído: ${partes.join(', ')} em ${quando}`, { texto: 'DESFAZER', fazer: () => store.voltar(antes) });
 }

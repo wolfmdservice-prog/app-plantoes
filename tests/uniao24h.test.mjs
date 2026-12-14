@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   estadoVazio, salvarServico, salvarPlantao, criarRecorrencia, gerarOcorrencias, marcarRecebido,
-  unir24h, unirNasDatas, marcarSeparados, alvosDoServico, duplicarPlantao, editarSerie,
+  unir24h, unirNasDatas, marcarSeparados, alvosDoServico, duplicarPlantao, editarSerie, tirarPeriodo,
 } from '../js/store.js';
 
 function base() {
@@ -138,4 +138,33 @@ test('personalizado não entra na união', () => {
   salvarPlantao(st, { servicoId: s.id, data: '2027-01-05', periodo: 'dia' });
   salvarPlantao(st, { servicoId: s.id, data: '2027-01-05', periodo: 'pers', inicio: '19:00', fim: '01:00' });
   assert.equal(unir24h(st, s.id, '2027-01-05'), null);
+});
+
+test('exclusão rápida tira só o período tocado de um 24h', () => {
+  const { st, s } = base();
+  const p = salvarPlantao(st, { servicoId: s.id, data: '2027-02-03', periodo: '24h' });
+  const r = tirarPeriodo(st, p.id, 'dia');
+  assert.equal(r.periodo, 'noite');
+  assert.equal(r.valor, 1200);
+  assert.equal(r.inicio, '19:00');
+  assert.equal(doDia(st, '2027-02-03').length, 1);
+  assert.equal(tirarPeriodo(st, p.id, 'noite'), null);
+  assert.equal(doDia(st, '2027-02-03').length, 0);
+  const m = salvarPlantao(st, { servicoId: s.id, data: '2027-02-04', periodo: '24h', valor: 3000, valorManual: true });
+  const r2 = tirarPeriodo(st, m.id, 'noite');
+  assert.equal(r2.periodo, 'dia');
+  assert.equal(r2.valor, 1500);
+  assert.equal(r2.valorManual, true);
+});
+
+test('exclusão rápida num 24h de plantão fixo não deixa a série recriar o 24h', () => {
+  const { st, s } = base();
+  const rec = criarRecorrencia(st, { servicoId: s.id, periodo: '24h', tipo: 'semanal', dias: [3], intervalo: 1, dataInicio: '2027-03-01', valor: null }, '2027-03-01');
+  const p = st.plantoes.find((x) => x.recorrenciaId === rec.id);
+  assert.ok(p);
+  tirarPeriodo(st, p.id, 'noite');
+  gerarOcorrencias(st);
+  const doDiaP = doDia(st, p.data);
+  assert.equal(doDiaP.length, 1);
+  assert.equal(doDiaP[0].periodo, 'dia');
 });

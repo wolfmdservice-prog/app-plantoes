@@ -1,5 +1,5 @@
 // Guarda os arquivos do app para abrir sem internet.
-const CACHE = 'app-plantoes-v18';
+const CACHE = 'app-plantoes-v19';
 const ARQUIVOS = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/ui.js', './js/util.js', './js/store.js', './js/calculos.js', './js/regras.js', './js/recorrencia.js', './js/feriados.js', './js/exportar.js', './js/config.js', './js/sincronia.js', './js/nuvem.js',

@@ -262,22 +262,37 @@ function secaoSincronizacao() {
   return `<section class="secao">${cabecalhoSecao('SINCRONIZAÇÃO')}${corpo}</section>`;
 }
 
+// Pergunta o que manter quando aparelho e conta têm dados diferentes. Devolve o modo ou null.
+let perguntando = false;
+export async function escolherDados(r) {
+  if (perguntando) return null;
+  perguntando = true;
+  try {
+    const n = r.pendentes || 0;
+    const modo = await dialogo({
+      titulo: r.conflito ? 'DADOS DIFERENTES' : 'JUNTAR OS DADOS',
+      texto: r.conflito
+        ? `Este aparelho tem ${n} ${n === 1 ? 'alteração que ainda não foi' : 'alterações que ainda não foram'} para a nuvem, e a nuvem recebeu alterações de outro aparelho. Quais dados ficam?`
+        : store.state.exemplo
+          ? 'Este aparelho e a sua conta já têm dados. Se aqui só tem os dados de exemplo, escolha ficar só com os da conta.'
+          : 'Este aparelho e a sua conta já têm dados. O que fazer?',
+      opcoes: [
+        { valor: 'juntar', texto: 'Juntar os dois (recomendado)' },
+        { valor: 'nuvem', texto: r.conflito ? 'Ficar com os da nuvem' : 'Ficar só com os da conta', estilo: 'sec2' },
+        { valor: 'aparelho', texto: r.conflito ? 'Ficar com os deste aparelho' : 'Ficar só com os deste aparelho', estilo: 'sec2' },
+      ],
+    });
+    return typeof modo === 'string' ? modo : (modo && modo.valor) || null;
+  } finally {
+    perguntando = false;
+  }
+}
+
 export async function sincronizarAgora(primeira) {
   let r = await nuvem.sincronizar();
   if (r.escolher) {
-    const modo = await dialogo({
-      titulo: 'JUNTAR OS DADOS',
-      texto: store.state.exemplo
-        ? 'Este aparelho e a sua conta já têm dados. Se aqui só tem os dados de exemplo, escolha ficar só com os da conta.'
-        : 'Este aparelho e a sua conta já têm dados. O que fazer?',
-      opcoes: [
-        { valor: 'juntar', texto: 'Juntar os dois (recomendado)' },
-        { valor: 'nuvem', texto: 'Ficar só com os da conta', estilo: 'sec2' },
-        { valor: 'aparelho', texto: 'Ficar só com os deste aparelho', estilo: 'sec2' },
-      ],
-    });
-    const m = typeof modo === 'string' ? modo : modo && modo.valor;
-    if (!m) return aviso('Nada foi mudado. Toque em Sincronizar agora quando quiser.');
+    const m = await escolherDados(r);
+    if (!m) return aviso('Nada foi mudado. Pergunto de novo na próxima sincronização.');
     r = await nuvem.sincronizar(m);
   }
   if (r.ok) return aviso(primeira ? 'Pronto: este aparelho está sincronizado.' : 'Sincronizado.');

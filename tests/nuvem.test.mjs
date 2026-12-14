@@ -99,10 +99,21 @@ test('entrar com código, subir os dados, receber de outro aparelho e juntar no 
   assert.equal(store.state.servicos.length, 0);
   assert.deepEqual(store.state.plantoes.map((p) => p.id), ['p7']);
 
-  // alteração local enquanto outro aparelho grava no meio: junta e tenta de novo
+  // só a nuvem mudou: atualiza sem perguntar
+  servidor.linha.versao += 1;
+  servidor.linha.dados['a:moeda'] = { v: 'BRL', t: Date.now() + 6 };
+  r = await nuvem.sincronizar();
+  assert.equal(r.ok, true);
+  assert.equal(r.recebeu, true);
+
+  // alteração local enquanto outro aparelho grava no meio: os dois mudaram, então pergunta
   store.mudar((s) => { s.ajustes.tema = 'ambar'; });
   servidor.conflitoUmaVez = true;
   r = await nuvem.sincronizar();
+  assert.equal(r.escolher, true);
+  assert.equal(r.conflito, true);
+  assert.ok(r.pendentes >= 1);
+  r = await nuvem.sincronizar('juntar');
   assert.equal(r.ok, true);
   assert.equal(store.state.ajustes.tema, 'ambar');
   assert.ok(store.state.servicos.some((s) => s.id === 'outro'));
@@ -169,4 +180,40 @@ test('cria a senha no aparelho conectado e entra com ela em outro', async () => 
   await nuvem.entrarComSenha('Pessoa@Exemplo.com ', 'senha-boa-123');
   assert.equal(nuvem.conectado(), true);
   assert.equal(nuvem.cfg.sessao.email, 'pessoa@exemplo.com');
+});
+
+test('dados diferentes: ficar com a nuvem ou com o aparelho', async () => {
+  const st = estadoVazio();
+  st.iniciado = true;
+  st.servicos = [{ id: 'a1', nome: 'Aparelho', cor: '#123' }];
+  store.substituir(st);
+  servidor.linha = null;
+  servidor.cadastroFechado = false;
+  nuvem.cfg.emailPendente = 'pessoa@exemplo.com';
+  await nuvem.confirmarCodigo(servidor.codigo);
+  let r = await nuvem.sincronizar();
+  assert.equal(r.ok, true);
+  const conflito = async () => {
+    await new Promise((ok) => setTimeout(ok, 5));
+    store.mudar((s) => { s.servicos.push({ id: 'l' + Date.now(), nome: 'Novo aqui', cor: '#111' }); });
+    servidor.linha.versao += 1;
+    servidor.linha.dados['c:servicos:n' + Date.now()] = { v: { id: 'n', nome: 'Novo lá', cor: '#222' }, t: Date.now() + 10 };
+    const x = await nuvem.sincronizar();
+    assert.equal(x.conflito, true);
+  };
+  await conflito();
+  r = await nuvem.sincronizar('nuvem');
+  assert.equal(r.ok, true);
+  assert.deepEqual(store.state.servicos.map((s) => s.nome).sort(), ['Aparelho', 'Novo lá']);
+  await conflito();
+  r = await nuvem.sincronizar('aparelho');
+  assert.equal(r.ok, true);
+  const nomesNuvem = Object.entries(servidor.linha.dados).filter(([k, u]) => k.startsWith('c:servicos:') && u.v).map(([, u]) => u.v.nome).sort();
+  assert.deepEqual(nomesNuvem, store.state.servicos.map((s) => s.nome).sort());
+  assert.ok(nomesNuvem.includes('Novo aqui'));
+  // depois de escolher, a próxima sincronização não pergunta de novo
+  r = await nuvem.sincronizar();
+  assert.equal(r.ok, true);
+  await nuvem.sair();
+  clearTimeout(nuvem.timer);
 });

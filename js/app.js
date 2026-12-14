@@ -2,7 +2,7 @@
 
 import { store } from './store.js';
 import { hoje, chaveMes } from './util.js';
-import { aplicarTema, prepararDownloads } from './ui.js';
+import { aplicarTema, prepararDownloads, aviso } from './ui.js';
 import { nuvem } from './nuvem.js';
 import * as calendario from './views/calendario.js';
 import * as dia from './views/dia.js';
@@ -65,6 +65,21 @@ nuvem.aoStatus = () => {
   if (foco && /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName)) return;
   desenhar();
 };
+// Sincronização automática (ao abrir, ao voltar para o app, a cada 2 minutos e depois de cada alteração):
+// se aparelho e nuvem mudaram ao mesmo tempo, pergunta o que fica; se só a nuvem mudou, avisa.
+let adiadoAte = 0;
+nuvem.aoResultado = async (r) => {
+  if (!r) return;
+  if (r.escolher && r.conflito) {
+    if (Date.now() < adiadoAte) return;
+    const m = await ajustes.escolherDados(r);
+    if (!m) { adiadoAte = Date.now() + 10 * 60000; return aviso('Nada foi mudado. Pergunto de novo em alguns minutos.'); }
+    const r2 = await nuvem.sincronizar(m);
+    aviso(r2.ok ? 'Sincronizado.' : r2.erro || 'Não sincronizou. Tento de novo em instantes.');
+  } else if (r.ok && r.recebeu) {
+    aviso('Atualizado com as alterações de outro aparelho.');
+  }
+};
 nuvem.ligarAutomatico();
 if (retornoLink === 'entrou') ajustes.sincronizarAgora(true);
 else if (retornoLink === 'erro') desenhar();
@@ -72,7 +87,28 @@ else if (retornoLink === 'erro') desenhar();
 // Funciona sem internet depois da primeira visita (quando o navegador permite).
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   try {
+    const jaTinha = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('./sw.js').catch(() => {});
+    // Ao voltar para o app, procura versão nova. Quando ela assume, recarrega se você não estiver
+    // no meio de um formulário; se estiver, recarrega ao sair dele.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      navigator.serviceWorker.getRegistration().then((reg) => reg && reg.update()).catch(() => {});
+    });
+    let recarregar = false;
+    const seguro = () => {
+      const r = lerRota().nome;
+      const foco = document.activeElement;
+      return !['novo', 'plantao', 'servico'].includes(r) && !document.querySelector('.fundo-dialogo')
+        && !(foco && /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName));
+    };
+    const tentarRecarregar = () => { if (recarregar && seguro()) location.reload(); };
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!jaTinha) return;
+      recarregar = true;
+      tentarRecarregar();
+    });
+    window.addEventListener('hashchange', () => setTimeout(tentarRecarregar, 300));
   } catch (e) {
     /* prévia sem service worker */
   }

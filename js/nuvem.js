@@ -249,6 +249,8 @@ export const nuvem = {
     const s = this.cfg.sessao;
     this.cfg.sessao = null;
     this.cfg.jaSincronizou = false;
+    this.cfg.base = null;
+    this.cfg.versaoRemota = null;
     this.cfg.ultima = null;
     this.cfg.erro = null;
     this.gravar();
@@ -304,20 +306,34 @@ export const nuvem = {
           if (remoto && !this.temDadosProprios()) doc = { ...remoto.dados };
           else doc = primeiraJuncao(local, remoto && remoto.dados, remoto ? (modo || 'juntar') : 'aparelho', agora);
         } else {
-          doc = mesclar(local, (remoto && remoto.dados) || {});
+          const rem = (remoto && remoto.dados) || {};
+          // Conflito: este aparelho mudou algo desde a última sincronização E a nuvem também mudou
+          // (outro aparelho gravou). Aí quem decide é você: juntar, nuvem ou aparelho.
+          const base = this.cfg.base;
+          const pendentes = base == null ? 0 : Object.values(local).filter((u) => u.t > base).length;
+          const nuvemMudou = !!remoto && this.cfg.versaoRemota != null && remoto.versao !== this.cfg.versaoRemota;
+          if (!modo && pendentes && nuvemMudou && !iguais(mesclar(local, rem), rem)) {
+            return { ok: false, escolher: true, conflito: true, pendentes };
+          }
+          doc = modo ? primeiraJuncao(local, rem, modo, agora) : mesclar(local, rem);
         }
         deduplicar(doc, agora);
         limparApagados(doc, agora);
+        let versao = remoto ? remoto.versao : null;
         if (!remoto || !iguais(doc, remoto.dados)) {
           const foi = await this.enviar(token, doc, remoto);
           if (!foi) continue;
+          versao = remoto ? remoto.versao + 1 : 1;
         }
-        if (!iguais(doc, local)) store.aplicarDocumento(doc);
+        const recebeu = !iguais(doc, local);
+        if (recebeu) store.aplicarDocumento(doc);
         this.cfg.jaSincronizou = true;
+        this.cfg.base = agora;
+        this.cfg.versaoRemota = versao;
         this.cfg.ultima = Date.now();
         this.cfg.erro = null;
         this.gravar();
-        return { ok: true };
+        return { ok: true, recebeu };
       }
       throw new Error('Outro aparelho estava gravando ao mesmo tempo. Tento de novo em instantes.');
     } catch (e) {
@@ -337,13 +353,18 @@ export const nuvem = {
   agendar(ms = 2500) {
     if (!this.conectado() || !this.cfg.jaSincronizou) return;
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.sincronizar(), ms);
+    this.timer = setTimeout(() => (this.tentar ? this.tentar() : this.sincronizar()), ms);
   },
 
   // Liga os gatilhos: ao abrir, ao voltar para o app, ao voltar a internet e a cada 2 minutos.
   ligarAutomatico() {
     store.aoGravar = () => this.agendar();
-    const tentar = () => { if (this.conectado() && this.cfg.jaSincronizou) this.sincronizar(); };
+    const tentar = async () => {
+      if (!this.conectado() || !this.cfg.jaSincronizou) return;
+      const r = await this.sincronizar();
+      if (typeof this.aoResultado === 'function') this.aoResultado(r);
+    };
+    this.tentar = tentar;
     if (typeof window !== 'undefined') {
       window.addEventListener('online', tentar);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tentar(); });

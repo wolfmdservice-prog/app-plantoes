@@ -463,7 +463,8 @@ async function salvar() {
 }
 
 async function excluir() {
-  const voltarPara = `#dia-${f.data}`;
+  // Depois de excluir, volta ao calendário do mês do plantão.
+  const voltarPara = `#calendario-${chaveMes(f.data)}`;
   if (f.recorrenciaId) {
     const escopo = await dialogo({
       titulo: 'EXCLUIR PLANTÃO FIXO',

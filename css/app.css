@@ -521,3 +521,8 @@ html[data-tema="grafite"] .nav a.mais-btn { width: 46px; height: 46px; margin-to
 html[data-tema="grafite"] .barras .b { border: 0; background: var(--trilha2); }
 html[data-tema="grafite"] .barras .atual .b { background: var(--texto); box-shadow: none; }
 html[data-tema="claro"] input[type="date"].entrada, html[data-tema="claro"] input[type="time"].entrada { color-scheme: light; }
+/* Faixa rápida: modo EXCLUIR */
+.rapido .chip-excluir { color: var(--alerta); }
+.rapido .chip-excluir svg { width: 14px; height: 14px; }
+.rapido .chip-excluir[aria-checked="true"] { border-color: var(--alerta); background: rgba(255, 82, 82, 0.12); box-shadow: 0 0 8px rgba(255, 82, 82, 0.3); }
+.rapido.excluindo { border-color: var(--perigo-borda); }

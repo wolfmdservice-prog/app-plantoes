@@ -212,10 +212,53 @@ export function ligar(raiz) {
   });
 }
 
-function horaBR(ms) {
+function horaBR(ms, segundos) {
   const d = new Date(ms);
-  const dia = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
-  return `${dia} às ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const p2 = (n) => String(n).padStart(2, '0');
+  const dia = `${p2(d.getDate())}/${p2(d.getMonth() + 1)}`;
+  return `${dia} às ${p2(d.getHours())}:${p2(d.getMinutes())}${segundos ? `:${p2(d.getSeconds())}` : ''}`;
+}
+
+// Compara a última alteração do aparelho e da nuvem. Devolve qual é a mais recente e as horas
+// já escritas (com segundos quando as duas caem no mesmo minuto).
+export function compararDatas(d) {
+  const a = d && d.aparelho;
+  const n = d && d.nuvem;
+  const mesmoMinuto = a && n && Math.floor(a / 60000) === Math.floor(n / 60000);
+  return {
+    aparelho: a ? horaBR(a, mesmoMinuto) : null,
+    nuvem: n ? horaBR(n, mesmoMinuto) : null,
+    recente: a && n ? (a > n ? 'aparelho' : n > a ? 'nuvem' : 'iguais') : a ? 'aparelho' : n ? 'nuvem' : null,
+  };
+}
+
+// Linhas para mostrar: a mais recente sempre primeiro, marcada como MAIS RECENTE.
+export function linhasDatas(d) {
+  const c = compararDatas(d);
+  if (!c.recente) return [];
+  if (c.recente === 'iguais') return [`Aparelho e nuvem com a mesma última alteração: ${c.nuvem}.`];
+  const nome = { aparelho: 'ESTE APARELHO', nuvem: 'NUVEM' };
+  const outro = c.recente === 'nuvem' ? 'aparelho' : 'nuvem';
+  const linhas = [`${nome[c.recente]}: última alteração em ${c[c.recente]}. É A MAIS RECENTE.`];
+  if (c[outro]) linhas.push(`${nome[outro]}: última alteração em ${c[outro]}. É a mais antiga.`);
+  else linhas.push(`${nome[outro]}: sem dados.`);
+  return linhas;
+}
+
+// Frase curta para o aviso depois de sincronizar.
+export function resumoDatas(d) {
+  const c = compararDatas(d);
+  if (!c.recente) return '';
+  if (c.recente === 'iguais') return `Aparelho e nuvem iguais, última alteração em ${c.nuvem}.`;
+  const outro = c.recente === 'nuvem' ? 'aparelho' : 'nuvem';
+  const nome = { aparelho: 'este aparelho', nuvem: 'a nuvem' };
+  return `Mais recente: ${nome[c.recente]} (${c[c.recente]}). Mais antiga: ${nome[outro]} (${c[outro] || 'sem dados'}).`;
+}
+
+function htmlDatas(d) {
+  const l = linhasDatas(d);
+  if (!l.length) return '';
+  return `<div class="datas-sync">${l.map((x, i) => `<div class="${i === 0 ? 'mais-recente' : ''}">${esc(x)}</div>`).join('')}</div>`;
 }
 
 export function textoStatusSync() {
@@ -252,6 +295,7 @@ function secaoSincronizacao() {
   } else {
     corpo = `<span class="peq sec">Conectado como ${esc((c.sessao && c.sessao.email) || '')}. Sincroniza sozinho ao abrir o app e depois de cada alteração.</span>
       <div class="${c.erro ? 'aviso amarelo' : 'peq sec'}" data-sync-status>${esc(textoStatusSync())}</div>
+      ${c.datas ? `<span class="peq sec">Na última sincronização:</span>${htmlDatas(c.datas)}<span class="peq sec">Em cada item fica sempre a alteração mais recente, seja do aparelho ou da nuvem.</span>` : ''}
       <div class="acoes">
         <button type="button" class="btn" data-acao="nv-sync">SINCRONIZAR AGORA</button>
         <button type="button" class="btn sec2" data-acao="nv-sair">SAIR DESTE APARELHO</button>
@@ -269,17 +313,22 @@ export async function escolherDados(r) {
   perguntando = true;
   try {
     const n = r.pendentes || 0;
+    const c = compararDatas(r.datas);
+    const rotulo = (lado) => (c.recente === lado ? 'MAIS RECENTE' : c.recente === 'iguais' ? 'mesma hora' : 'mais antiga');
+    const opNuvem = { valor: 'nuvem', texto: `${r.conflito ? 'Ficar com os da nuvem' : 'Ficar só com os da conta'}${c.nuvem ? ` (${rotulo('nuvem')}, ${c.nuvem})` : ''}`, estilo: 'sec2' };
+    const opAparelho = { valor: 'aparelho', texto: `${r.conflito ? 'Ficar com os deste aparelho' : 'Ficar só com os deste aparelho'}${c.aparelho ? ` (${rotulo('aparelho')}, ${c.aparelho})` : ''}`, estilo: 'sec2' };
+    const lados = c.recente === 'aparelho' ? [opAparelho, opNuvem] : [opNuvem, opAparelho];
     const modo = await dialogo({
       titulo: r.conflito ? 'DADOS DIFERENTES' : 'JUNTAR OS DADOS',
       texto: r.conflito
-        ? `Este aparelho tem ${n} ${n === 1 ? 'alteração que ainda não foi' : 'alterações que ainda não foram'} para a nuvem, e a nuvem recebeu alterações de outro aparelho. Quais dados ficam?`
+        ? `Este aparelho tem ${n} ${n === 1 ? 'alteração que ainda não foi' : 'alterações que ainda não foram'} para a nuvem, e a nuvem recebeu alterações de outro aparelho.`
         : store.state.exemplo
           ? 'Este aparelho e a sua conta já têm dados. Se aqui só tem os dados de exemplo, escolha ficar só com os da conta.'
-          : 'Este aparelho e a sua conta já têm dados. O que fazer?',
+          : 'Este aparelho e a sua conta já têm dados.',
+      conteudo: `${htmlDatas(r.datas)}<p class="peq sec">Recomendado: manter a alteração mais recente de cada item. Onde só um lado mudou, nada se perde. Se escolher um lado inteiro, o outro é apagado.</p>`,
       opcoes: [
-        { valor: 'juntar', texto: 'Juntar os dois (recomendado)' },
-        { valor: 'nuvem', texto: r.conflito ? 'Ficar com os da nuvem' : 'Ficar só com os da conta', estilo: 'sec2' },
-        { valor: 'aparelho', texto: r.conflito ? 'Ficar com os deste aparelho' : 'Ficar só com os deste aparelho', estilo: 'sec2' },
+        { valor: 'juntar', texto: 'Manter a mais recente de cada item (recomendado)' },
+        ...lados,
       ],
     });
     return typeof modo === 'string' ? modo : (modo && modo.valor) || null;
@@ -295,7 +344,7 @@ export async function sincronizarAgora(primeira) {
     if (!m) return aviso('Nada foi mudado. Pergunto de novo na próxima sincronização.');
     r = await nuvem.sincronizar(m);
   }
-  if (r.ok) return aviso(primeira ? 'Pronto: este aparelho está sincronizado.' : 'Sincronizado.');
+  if (r.ok) return aviso(`${primeira ? 'Pronto: este aparelho está sincronizado.' : 'Sincronizado.'} ${resumoDatas(r.datas)}`.trim());
   if (r.erro) return aviso(r.erro);
   return null;
 }

@@ -526,3 +526,8 @@ html[data-tema="claro"] input[type="date"].entrada, html[data-tema="claro"] inpu
 .rapido .chip-excluir svg { width: 14px; height: 14px; }
 .rapido .chip-excluir[aria-checked="true"] { border-color: var(--alerta); background: rgba(255, 82, 82, 0.12); box-shadow: 0 0 8px rgba(255, 82, 82, 0.3); }
 .rapido.excluindo { border-color: var(--perigo-borda); }
+
+/* Datas da sincronização: a alteração mais recente em destaque */
+.datas-sync { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; font-size: 12.5px; color: var(--sec); }
+.datas-sync > div { padding: 6px 10px; border: 1px solid var(--trilha2); border-radius: 4px; }
+.datas-sync > .mais-recente { color: var(--verde); border-color: var(--verde); background: rgba(var(--verde-rgb), 0.08); font-weight: 600; }

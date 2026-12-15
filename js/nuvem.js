@@ -26,6 +26,13 @@ function lerJWT(t) {
   }
 }
 
+// Momento da alteração mais recente num documento de sincronização (inclui exclusões).
+export function ultimaAlteracao(doc) {
+  let m = 0;
+  for (const u of Object.values(doc || {})) if (u && u.t > m) m = u.t;
+  return m || null;
+}
+
 export const nuvem = {
   cfg: {},
   ocupado: false,
@@ -252,6 +259,7 @@ export const nuvem = {
     this.cfg.base = null;
     this.cfg.versaoRemota = null;
     this.cfg.ultima = null;
+    this.cfg.datas = null;
     this.cfg.erro = null;
     this.gravar();
     if (s && s.acesso) this.req('/auth/v1/logout', { method: 'POST', token: s.acesso }).catch(() => {});
@@ -300,9 +308,11 @@ export const nuvem = {
         const agora = Date.now();
         const remoto = await this.puxar(token);
         const local = documento(store.state, store.meta);
+        // Quando foi a última alteração de cada lado, para mostrar qual é a mais recente.
+        const datas = { aparelho: ultimaAlteracao(local), nuvem: remoto ? ultimaAlteracao(remoto.dados) : null };
         let doc;
         if (!this.cfg.jaSincronizou) {
-          if (remoto && this.temDadosProprios() && !modo) return { ok: false, escolher: true };
+          if (remoto && this.temDadosProprios() && !modo) return { ok: false, escolher: true, datas };
           if (remoto && !this.temDadosProprios()) doc = { ...remoto.dados };
           else doc = primeiraJuncao(local, remoto && remoto.dados, remoto ? (modo || 'juntar') : 'aparelho', agora);
         } else {
@@ -313,14 +323,15 @@ export const nuvem = {
           const pendentes = base == null ? 0 : Object.values(local).filter((u) => u.t > base).length;
           const nuvemMudou = !!remoto && this.cfg.versaoRemota != null && remoto.versao !== this.cfg.versaoRemota;
           if (!modo && pendentes && nuvemMudou && !iguais(mesclar(local, rem), rem)) {
-            return { ok: false, escolher: true, conflito: true, pendentes };
+            return { ok: false, escolher: true, conflito: true, pendentes, datas };
           }
           doc = modo ? primeiraJuncao(local, rem, modo, agora) : mesclar(local, rem);
         }
         deduplicar(doc, agora);
         limparApagados(doc, agora);
         let versao = remoto ? remoto.versao : null;
-        if (!remoto || !iguais(doc, remoto.dados)) {
+        const enviou = !remoto || !iguais(doc, remoto.dados);
+        if (enviou) {
           const foi = await this.enviar(token, doc, remoto);
           if (!foi) continue;
           versao = remoto ? remoto.versao + 1 : 1;
@@ -331,9 +342,10 @@ export const nuvem = {
         this.cfg.base = agora;
         this.cfg.versaoRemota = versao;
         this.cfg.ultima = Date.now();
+        this.cfg.datas = datas;
         this.cfg.erro = null;
         this.gravar();
-        return { ok: true, recebeu };
+        return { ok: true, recebeu, enviou, datas };
       }
       throw new Error('Outro aparelho estava gravando ao mesmo tempo. Tento de novo em instantes.');
     } catch (e) {

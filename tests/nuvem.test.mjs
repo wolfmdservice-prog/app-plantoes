@@ -200,10 +200,14 @@ test('dados diferentes: ficar com a nuvem ou com o aparelho', async () => {
     servidor.linha.dados['c:servicos:n' + Date.now()] = { v: { id: 'n', nome: 'Novo lá', cor: '#222' }, t: Date.now() + 10 };
     const x = await nuvem.sincronizar();
     assert.equal(x.conflito, true);
+    assert.ok(x.datas.aparelho && x.datas.nuvem);
+    assert.ok(x.datas.nuvem > x.datas.aparelho, 'a nuvem foi alterada por último');
   };
   await conflito();
   r = await nuvem.sincronizar('nuvem');
   assert.equal(r.ok, true);
+  assert.ok(r.datas && r.datas.nuvem);
+  assert.deepEqual(nuvem.cfg.datas, r.datas);
   assert.deepEqual(store.state.servicos.map((s) => s.nome).sort(), ['Aparelho', 'Novo lá']);
   await conflito();
   r = await nuvem.sincronizar('aparelho');

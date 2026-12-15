@@ -75,9 +75,9 @@ nuvem.aoResultado = async (r) => {
     const m = await ajustes.escolherDados(r);
     if (!m) { adiadoAte = Date.now() + 10 * 60000; return aviso('Nada foi mudado. Pergunto de novo em alguns minutos.'); }
     const r2 = await nuvem.sincronizar(m);
-    aviso(r2.ok ? 'Sincronizado.' : r2.erro || 'Não sincronizou. Tento de novo em instantes.');
+    aviso(r2.ok ? `Sincronizado. ${ajustes.resumoDatas(r2.datas)}`.trim() : r2.erro || 'Não sincronizou. Tento de novo em instantes.');
   } else if (r.ok && r.recebeu) {
-    aviso('Atualizado com as alterações de outro aparelho.');
+    aviso(`Atualizado com as alterações de outro aparelho. ${ajustes.resumoDatas(r.datas)}`.trim());
   }
 };
 nuvem.ligarAutomatico();

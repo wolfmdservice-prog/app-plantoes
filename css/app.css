@@ -531,3 +531,32 @@ html[data-tema="claro"] input[type="date"].entrada, html[data-tema="claro"] inpu
 .datas-sync { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; font-size: 12.5px; color: var(--sec); }
 .datas-sync > div { padding: 6px 10px; border: 1px solid var(--trilha2); border-radius: 4px; }
 .datas-sync > .mais-recente { color: var(--verde); border-color: var(--verde); background: rgba(var(--verde-rgb), 0.08); font-weight: 600; }
+
+/* ---------- Calote (ladrãozinho) ---------- */
+.ladrao { display: inline-block; vertical-align: middle; flex: none; }
+.ic-cor { color: var(--erro); display: inline-flex; align-items: center; }
+.txt-calote { color: var(--erro) !important; }
+.dia .num .marcas { display: inline-flex; align-items: center; gap: 1px; }
+.dia .num .cal { color: var(--erro); display: inline-flex; }
+.status.calote { color: var(--erro); border-color: var(--erro); }
+.nota-calote { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--alerta); border-left: 2px solid var(--erro); padding-left: 8px; }
+.com-ic { display: flex; align-items: center; gap: 6px; }
+.interruptor.calote-on { border-color: var(--erro); }
+.interruptor.calote-on button[role="switch"][aria-checked="true"] { background: rgba(255, 82, 82, 0.2); border-color: var(--erro); }
+.interruptor.calote-on button[role="switch"][aria-checked="true"]::after { background: var(--erro); }
+.btn-calote { color: var(--erro); gap: 4px; font-size: 12px; }
+.bloco-calote { border-left-color: var(--erro); }
+.grupo-cal .obs-grupo { white-space: pre-wrap; font-size: 13px; padding: 10px 12px; background: var(--cartao); border: 1px solid var(--trilha); border-left: 3px solid var(--erro); border-radius: 4px; }
+.lista-cal { display: flex; flex-direction: column; border: 1px solid var(--trilha); border-radius: 4px; overflow: hidden; }
+.linha-cal { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--trilha); background: var(--cartao); }
+.linha-cal:first-child { border-top: 0; }
+.lc-link { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; color: inherit; text-decoration: none; min-height: 44px; justify-content: center; }
+.lc-l1 { display: flex; align-items: center; gap: 8px; font-size: 13px; flex-wrap: wrap; }
+.lc-l1 .val { margin-left: auto; }
+.lc-obs { font-size: 12px; color: var(--alerta); white-space: pre-wrap; }
+.marcar-lista { max-height: 42vh; overflow: auto; border: 1px solid var(--trilha); border-radius: 4px; margin: 4px 0; }
+.marcar-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; min-height: 44px; border-top: 1px solid var(--trilha); cursor: pointer; font-size: 13px; }
+.marcar-item:first-child { border-top: 0; }
+.marcar-item[hidden] { display: none; }
+.marcar-item input { width: 20px; height: 20px; accent-color: var(--erro); flex: none; }
+.marcar-item .mi-t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

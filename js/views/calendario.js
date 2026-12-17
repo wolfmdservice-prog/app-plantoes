@@ -95,14 +95,16 @@ export function render(ctx) {
     }
     const fer = nomeFeriado(d, st.feriadosExtras);
     const pg = diasPagamento.has(d);
+    const cal = lista.some((p) => p.calote);
     const descr = [`${num} de ${MESES[parseData(d).m - 1]}`];
     const nPl = contarPlantoes(lista.filter(contaNoTotal));
     if (nPl) descr.push(`${nPl} ${nPl === 1 ? 'plantão' : 'plantões'}`);
     if (fer) descr.push(`feriado: ${fer}`);
     if (pg) descr.push('dia de pagamento');
+    if (cal) descr.push('calote');
     if (d === ctx.hoje) descr.push('hoje');
     celulas.push(`<a class="dia${fora ? ' fora' : ''}${d === ctx.hoje ? ' hoje' : ''}" href="#dia-${d}" data-data="${d}" aria-label="${esc(descr.join(', '))}">
-      <span class="num"><span class="${fer ? 'fer' : ''}">${num}</span>${pg ? '<span class="pg">$</span>' : ''}</span>
+      <span class="num"><span class="${fer ? 'fer' : ''}">${num}</span>${pg || cal ? `<span class="marcas">${cal ? `<span class="cal">${ICONES.caloteMini}</span>` : ''}${pg ? '<span class="pg">$</span>' : ''}</span>` : ''}</span>
       <span class="faixa d" data-faixa="dia">${bolinhasFaixa(dia)}<span class="ic">${ICONES.solMini}</span></span>
       <span class="faixa n" data-faixa="noite">${bolinhasFaixa(noite)}<span class="ic">${ICONES.luaMini}</span></span>
       ${cor24 ? `<span class="liga" style="left:8px;background:${esc(cor24)}" aria-hidden="true"></span>` : ''}

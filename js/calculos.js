@@ -92,7 +92,7 @@ export function lotes(state, hojeStr) {
   const registros = new Map((state.pagamentos || []).map((r) => [r.id, r]));
   const grupos = new Map();
   for (const p of state.plantoes) {
-    if (!contaNoTotal(p) || !p.dataPagamento) continue;
+    if (!contaNoTotal(p) || !p.dataPagamento || p.calote) continue;
     const id = `${p.servicoId}|${p.dataPagamento}`;
     if (!grupos.has(id)) grupos.set(id, { id, servicoId: p.servicoId, data: p.dataPagamento, plantoes: [] });
     grupos.get(id).plantoes.push(p);
@@ -159,8 +159,10 @@ export function resumoMes(state, chave, hojeStr, modo = 'bruto') {
     const r = porServico.get(p.servicoId);
     r.plantoes += plantoesEquivalentes(p); r.horas += h; r.valor += v;
   }
+  const cal = doMes.filter((p) => p.calote);
   return {
     chave,
+    calote: { valor: arred(cal.reduce((t, p) => t + (modo === 'liquido' ? liquido(p.valor, servs.get(p.servicoId)) : Number(p.valor) || 0), 0)), plantoes: contarPlantoes(cal) },
     lotes: L,
     aReceber: { total: arred(total), recebido: arred(recebido), vencido: arred(vencido), previsto: arred(previsto) },
     produzido: arred(produzido),
@@ -202,7 +204,7 @@ export function totalAno(state, ano, hojeStr, modo = 'bruto') {
   const anoStr = String(ano);
   const porServico = new Map();
   const linha = (id) => {
-    if (!porServico.has(id)) porServico.set(id, { servicoId: id, plantoes: 0, horas: 0, produzido: 0, recebido: 0, aReceber: 0 });
+    if (!porServico.has(id)) porServico.set(id, { servicoId: id, plantoes: 0, horas: 0, produzido: 0, recebido: 0, aReceber: 0, calote: 0 });
     return porServico.get(id);
   };
   for (const p of state.plantoes) {
@@ -211,7 +213,9 @@ export function totalAno(state, ano, hojeStr, modo = 'bruto') {
     const s = servs.get(p.servicoId);
     r.plantoes += plantoesEquivalentes(p);
     r.horas += horasDoPlantao(p);
-    r.produzido += modo === 'liquido' ? liquido(p.valor, s) : Number(p.valor) || 0;
+    const v = modo === 'liquido' ? liquido(p.valor, s) : Number(p.valor) || 0;
+    r.produzido += v;
+    if (p.calote) r.calote += v;
   }
   for (const l of lotes(state, hojeStr)) {
     const v = modo === 'liquido' ? l.liquido : l.bruto;
@@ -227,7 +231,7 @@ export function totalAno(state, ano, hojeStr, modo = 'bruto') {
     }
   }
   const linhas = [...porServico.values()].map((r) => ({
-    ...r, horas: arred(r.horas), produzido: arred(r.produzido), recebido: arred(r.recebido), aReceber: arred(r.aReceber),
+    ...r, horas: arred(r.horas), produzido: arred(r.produzido), recebido: arred(r.recebido), aReceber: arred(r.aReceber), calote: arred(r.calote),
   })).sort((a, b) => b.produzido + b.recebido - (a.produzido + a.recebido));
   const soma = (c) => arred(linhas.reduce((t, r) => t + r[c], 0));
   // Mesmo total agrupado pelo tipo de pagamento (PJ, Dividendos, Cooperativa...), útil na declaração.
@@ -242,6 +246,20 @@ export function totalAno(state, ano, hojeStr, modo = 'bruto') {
     .sort((a, b) => b.recebido + b.produzido - (a.recebido + a.produzido));
   return {
     ano: Number(ano), linhas, porTipo,
-    total: { plantoes: linhas.reduce((t, r) => t + r.plantoes, 0), horas: soma('horas'), produzido: soma('produzido'), recebido: soma('recebido'), aReceber: soma('aReceber') },
+    total: { plantoes: linhas.reduce((t, r) => t + r.plantoes, 0), horas: soma('horas'), produzido: soma('produzido'), recebido: soma('recebido'), aReceber: soma('aReceber'), calote: soma('calote') },
   };
+}
+
+// Calotes: grupos (com seus plantões) e plantões avulsos, do mais recente para o mais antigo.
+export function resumoCalotes(state, modo = 'bruto') {
+  const servs = mapaServicos(state);
+  const val = (p) => (modo === 'liquido' ? liquido(p.valor, servs.get(p.servicoId)) : Number(p.valor) || 0);
+  const todos = state.plantoes.filter((p) => p.calote && contaNoTotal(p)).sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
+  const grupos = (state.calotes || []).map((g) => {
+    const ps = todos.filter((p) => p.calote.grupoId === g.id);
+    return { ...g, plantoes: ps, valor: arred(ps.reduce((t, p) => t + val(p), 0)), qtd: contarPlantoes(ps) };
+  }).filter((g) => g.plantoes.length).sort((a, b) => (a.plantoes[0].data < b.plantoes[0].data ? 1 : -1));
+  const ids = new Set(grupos.map((g) => g.id));
+  const avulsos = todos.filter((p) => !p.calote.grupoId || !ids.has(p.calote.grupoId));
+  return { grupos, avulsos, valor: arred(todos.reduce((t, p) => t + val(p), 0)), qtd: contarPlantoes(todos), total: todos.length };
 }

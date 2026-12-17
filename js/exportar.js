@@ -105,13 +105,14 @@ export function relatorioMesCSV(state, chave, hojeStr) {
   linha(`Relatório de plantões · ${MESES[m - 1]} de ${y}`);
   linha('');
   linha('PLANTÕES DO MÊS');
-  linha('Data', 'Dia', 'Serviço', 'Sigla', 'Tipo de pagamento', 'Período', 'Início', 'Fim', 'Horas', 'Status', 'Trocado com', 'Valor bruto', 'Valor líquido', 'Pagamento previsto', 'Observação');
+  linha('Data', 'Dia', 'Serviço', 'Sigla', 'Tipo de pagamento', 'Período', 'Início', 'Fim', 'Horas', 'Status', 'Trocado com', 'Valor bruto', 'Valor líquido', 'Pagamento previsto', 'Observação', 'Calote', 'Observação do calote');
   const doMes = state.plantoes.filter((p) => p.data.startsWith(chave)).sort((a, b) => (a.data + (a.inicio || '') < b.data + (b.inicio || '') ? -1 : 1));
   for (const p of doMes) {
     const s = servs.get(p.servicoId) || {};
     linha(dataBR(p.data), SEMANA_CURTA[diaSemana(p.data)], s.nome || '', s.sigla || '', nomeTipoPagamento(s.tipoPagamento), NOME_PERIODO[p.periodo] || p.periodo,
       p.inicio || '', p.fim || '', numero(horasDoPlantao(p), 1), NOME_STATUS[p.status] || p.status, p.trocadoCom || '',
-      numero(p.valor), numero(liquido(p.valor, s)), p.dataPagamento ? dataBR(p.dataPagamento) : '', p.observacao || '');
+      numero(p.valor), numero(liquido(p.valor, s)), p.dataPagamento ? dataBR(p.dataPagamento) : '', p.observacao || '',
+      p.calote ? 'Sim' : '', p.calote ? [p.calote.obs, ((state.calotes || []).find((g) => g.id === p.calote.grupoId) || {}).obs].filter(Boolean).join(' · ') : '');
   }
   if (!doMes.length) linha('Nenhum plantão neste mês.');
   linha('');

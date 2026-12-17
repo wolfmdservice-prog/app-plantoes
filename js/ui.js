@@ -28,6 +28,14 @@ export const ICONES = {
   chip: `<svg class="marca-chip" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true" style="stroke-width:1.4px"><rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5" fill="currentColor" stroke="none"/><path d="M9 2v4M12 2v4M15 2v4M9 18v4M12 18v4M15 18v4M2 9h4M2 12h4M2 15h4M18 9h4M18 12h4M18 15h4"/></svg>`,
 };
 
+// Ladrãozinho do calote (com o saco de dinheiro). O desenho fica nas máscaras #mk-calote e
+// #mk-calote-mini, postas uma vez no index.html; o ícone só pinta com a cor atual.
+const ladrao = (mk, w, rotulo = '') =>
+  `<svg class="ladrao" width="${w}" height="${w}" viewBox="0 0 24 24" ${rotulo ? `role="img" aria-label="${rotulo}"` : 'aria-hidden="true"'}><rect width="24" height="24" fill="currentColor" mask="url(#${mk})"/></svg>`;
+ICONES.calote = ladrao('mk-calote', 40);
+ICONES.caloteP = ladrao('mk-calote', 18);
+ICONES.caloteMini = ladrao('mk-calote-mini', 11, 'Calote');
+
 export const CIRCUITO = `<svg class="circuito" aria-hidden="true" width="210" height="120" viewBox="0 0 210 120" fill="none" style="stroke-width:1.2px"><path d="M210 14H160L146 28H104"/><path d="M210 36H174L162 48H120"/><path d="M210 104H186L170 88H134"/><circle cx="101" cy="28" r="3"/><circle cx="117" cy="48" r="3"/><circle cx="131" cy="88" r="3"/></svg>`;
 
 // Visuais do app (Ajustes › Visual). Só as cores mudam.

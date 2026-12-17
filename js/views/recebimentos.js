@@ -1,7 +1,8 @@
 // Recebimentos: total do mês, pagamentos por data, pendências, produzido e projeção.
 
 import { store, marcarRecebido, desmarcarRecebido, nomeTipoPagamento } from '../store.js';
-import { resumoMes, pendencias, projecao, mapaServicos, totalAno, contarPlantoes } from '../calculos.js';
+import { resumoMes, pendencias, projecao, mapaServicos, totalAno, contarPlantoes, resumoCalotes } from '../calculos.js';
+import { marcarVarios } from './calotes.js';
 import { relatorioMesCSV } from '../exportar.js';
 import { parseData, somaMesChave, MESES, MESES_CURTOS, dataBR, reais, reaisCurto, esc, pad2, lerValor, valorEditavel, hoje, arred } from '../util.js';
 import { ICONES, CIRCUITO, cabecalhoSecao, bolinha, barraInferior, dialogo, aviso, baixarArquivo } from '../ui.js';
@@ -30,7 +31,7 @@ export function render(ctx) {
     const v = valorLote(l, modo);
     const estado = l.recebido
       ? `<span class="status pago">RECEBIDO</span>`
-      : `<button type="button" class="btn peq${l.vencido ? '' : ' sec2'}" data-receber="${esc(l.id)}">Marcar recebido</button>`;
+      : `<button type="button" class="btn peq${l.vencido ? '' : ' sec2'}" data-receber="${esc(l.id)}">Marcar recebido</button>${l.vencido ? `<button type="button" class="etiqueta-alvo peq btn-calote" data-calote-lote="${esc(l.id)}" style="min-height:36px">${ICONES.caloteP} Calote</button>` : ''}`;
     const reg = l.registro;
     const dif = reg && Number.isFinite(reg.diferenca) && Math.abs(reg.diferenca) > 0.009 ? reg.diferenca : null;
     const sinal = (x) => (x > 0 ? '+' : '−') + reais(Math.abs(x));
@@ -58,6 +59,17 @@ export function render(ctx) {
       </div>
       ${pend.length === 1 ? `<button type="button" class="btn peq" data-receber="${esc(pend[0].id)}" style="width:auto">Marcar recebido</button>` : ''}
     </div>` : '';
+
+  const rc = resumoCalotes(st, modo);
+  const calMes = r.calote && r.calote.plantoes ? r.calote : null;
+  const caloteHtml = `<section class="secao">
+        <div class="cab-secao"><span class="ic-cor">${ICONES.caloteP}</span><h2>CALOTES</h2><span class="linha"></span>${rc.total ? `<span class="cont">${rc.qtd}</span>` : ''}</div>
+        <a class="cartao lateral bloco-calote" href="#calotes">
+          <div class="l1"><span class="ic-cor">${ICONES.caloteP}</span><span>${rc.total ? `${rc.qtd} ${rc.qtd === 1 ? 'plantão' : 'plantões'} com calote${rc.grupos.length ? ` · ${rc.grupos.length} ${rc.grupos.length === 1 ? 'grupo' : 'grupos'}` : ''}` : 'Nenhum plantão com calote'}</span><span class="val txt-calote">${reaisCurto(rc.valor)}</span></div>
+          ${calMes ? `<div class="l2"><span>Trabalhados em ${MESES[m - 1].toLowerCase()}: ${calMes.plantoes} ${calMes.plantoes === 1 ? 'plantão' : 'plantões'} · ${reais(calMes.valor)}</span></div>` : ''}
+          <div class="l3"><span>${rc.total ? 'Ver grupos e observações' : 'Marcar plantões que não foram pagos'}</span><span>${ICONES.avancar}</span></div>
+        </a>
+      </section>`;
 
   const totP = r.porServico.reduce((t, x) => t + x.plantoes, 0);
   const tabela = r.porServico.length ? `<div class="tabela" role="table" aria-label="Produzido por serviço">
@@ -112,6 +124,7 @@ export function render(ctx) {
         ${r.lotes.length ? r.lotes.map(linhaLote).join('') : '<div class="vazio" style="cursor:default">Nenhum pagamento previsto neste mês.</div>'}
         ${modo === 'liquido' ? '<span class="peq sec">Líquido = valor menos o desconto de cada serviço (cooperativa, impostos).</span>' : ''}
       </section>
+      ${caloteHtml}
       <section class="secao">
         ${cabecalhoSecao(`PRODUZIDO EM ${MESES[m - 1].toUpperCase()}`)}
         ${tabela}
@@ -127,6 +140,7 @@ export function render(ctx) {
         ${cabecalhoSecao(`TOTAL DE ${y} POR SERVIÇO`)}
         ${tabelaAno}
         ${ta.porTipo.length > 1 ? `<div class="peq" style="display:flex;flex-direction:column;gap:2px">${ta.porTipo.map((x) => `<span><span class="sec">${esc(nomeTipoPagamento(x.tipo))}:</span> <span class="mono">produzido ${num(x.produzido)} · recebido ${num(x.recebido)} · a receber ${num(x.aReceber)}</span></span>`).join('')}</div>` : ''}
+        ${ta.total.calote > 0 ? `<span class="peq txt-calote">Calote em ${y}: ${reais(ta.total.calote)}. Já está no produzido e fora do a receber.</span>` : ''}
         <span class="peq sec">Valores em reais${modo === 'liquido' ? ', líquidos' : ', brutos'}. Produzido: plantões trabalhados em ${y}. Recebido: pagamentos marcados como recebidos em ${y}, pelo valor que caiu na conta. A receber: pagamentos previstos para ${y} ainda não marcados. Para o imposto de renda, confira com os informes de rendimentos de cada serviço.</span>
       </section>
       <section class="secao">
@@ -149,6 +163,11 @@ export function ligar(raiz, ctx) {
       return;
     }
     if (b.dataset.receber) return receber(b.dataset.receber);
+    if (b.dataset.caloteLote) {
+      const [sid, data] = b.dataset.caloteLote.split('|');
+      const ids = store.state.plantoes.filter((p) => p.servicoId === sid && p.dataPagamento === data && !p.calote).map((p) => p.id);
+      return marcarVarios({ preIds: ids });
+    }
     if (b.dataset.acao === 'relatorio') {
       const chave = mesDaRota(ctx);
       baixarArquivo(`plantoes-relatorio-${chave}.csv`, relatorioMesCSV(store.state, chave, hoje()), 'text/csv;charset=utf-8').then((res) => {

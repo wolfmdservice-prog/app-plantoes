@@ -3,7 +3,7 @@
 
 import {
   store, salvarPlantao, servicoPorId, duplicarPlantao, criarRecorrencia, editarSerie, excluirSerie, excluirPlantao,
-  unirNasDatas, marcarSeparados, alvosDoServico, unir24hLigado,
+  unirNasDatas, marcarSeparados, alvosDoServico, unir24hLigado, podeCalote, marcarCalote, tirarCalote,
 } from '../store.js';
 import { valorSugerido, horarioDoPeriodo, conflitos, horasDoPlantao, PERIODOS, STATUS, mapaServicos } from '../calculos.js';
 import { dataPagamento, descreverRegra } from '../regras.js';
@@ -42,6 +42,7 @@ function iniciar(ctx) {
       valorManual: !!p.valorManual, valorTxt: valorEditavel(p.valor), status: p.status, trocadoCom: p.trocadoCom || '',
       observacao: p.observacao || '', recorrenciaId: rec ? rec.id : null, repetir: !!rec, rec: recForm,
       recOriginal: rec ? JSON.stringify(Object.fromEntries(CAMPOS_REC.map((c) => [c, recForm[c]]))) : null,
+      calote: !!p.calote, caloteTinha: !!p.calote, caloteObs: (p.calote && p.calote.obs) || '', caloteGrupo: (p.calote && p.calote.grupoId) || null,
     };
     return;
   }
@@ -54,7 +55,7 @@ function iniciar(ctx) {
   f = {
     chave, id: null, servicoId: ult ? ult.id : null, data, periodo, inicio: h.inicio, fim: h.fim,
     valorManual: false, valorTxt: '', status: data < ctx.hoje ? 'realizado' : 'agendado', trocadoCom: '', observacao: '',
-    recorrenciaId: null, repetir: false, rec: recPadrao(data),
+    recorrenciaId: null, repetir: false, rec: recPadrao(data), calote: false, caloteTinha: false, caloteObs: '', caloteGrupo: null,
   };
 }
 
@@ -187,6 +188,8 @@ export function render(ctx) {
         ${f.status === 'pago' ? '<span class="peq sec">Para marcar o pagamento do lote inteiro, use Recebimentos.</span>' : ''}
       </div>` : ''}
 
+${editando ? blocoCalote(st, ctx) : ''}
+
       <div class="interruptor">
         <div><div>Repetir</div><div class="peq sec">${f.recorrenciaId ? 'Plantão fixo. Mudanças aqui podem valer para a série.' : 'Plantão fixo, que se repete sozinho'}</div></div>
         <button type="button" role="switch" aria-checked="${f.repetir}" aria-label="Repetir" data-acao="repetir" ${f.recorrenciaId ? 'disabled title="Para parar a série, use Excluir ou Serviços → Plantões fixos"' : ''}></button>
@@ -204,6 +207,25 @@ export function render(ctx) {
     <div class="rodape-form"><button type="button" class="btn" data-acao="salvar">SALVAR PLANTÃO</button></div>
     ${barraInferior('calendario', `#novo-${ctx.hoje}`)}
   </div>`;
+}
+
+// Calote: só para plantão já trabalhado (data de hoje ou antes), que conta e não está pago.
+function caloteCabe(ctx) {
+  return ['agendado', 'realizado'].includes(f.status) && f.data <= ctx.hoje;
+}
+
+function blocoCalote(st, ctx) {
+  const cabe = caloteCabe(ctx);
+  if (!cabe && !f.calote) return '';
+  const grupo = f.caloteGrupo ? (st.calotes || []).find((g) => g.id === f.caloteGrupo) : null;
+  return `<div class="interruptor${f.calote ? ' calote-on' : ''}">
+        <div><div class="com-ic"><span class="ic-cor">${ICONES.caloteP}</span> Calote</div><div class="peq sec">Trabalhou e não recebeu. Continua contando como trabalhado, mas sai do "a receber".</div></div>
+        <button type="button" role="switch" aria-checked="${f.calote}" aria-label="Calote" data-acao="calote"></button>
+      </div>
+      ${f.calote && !cabe ? `<span class="peq" style="color:var(--alerta)">Com o status ${esc((STATUS.find((x) => x.id === f.status) || {}).nome || f.status)}${f.data > ctx.hoje ? ' e data futura' : ''}, a marca de calote sai quando você salvar.</span>` : ''}
+      ${f.calote && cabe ? `<div class="campo"><label for="f-cal-obs">OBSERVAÇÃO DO CALOTE (SÓ DESTE PLANTÃO)</label>
+        <textarea id="f-cal-obs" class="entrada" data-campo="caloteObs" maxlength="300" placeholder="Ex.: cobrei por e-mail em 10/03, sem resposta">${esc(f.caloteObs)}</textarea>
+        <span class="peq sec">${grupo ? `Está no grupo "${esc(grupo.titulo)}". A observação do grupo fica em <a href="#calotes">Calotes</a>.` : 'Para juntar vários plantões com uma observação em comum, use <a href="#calotes">Calotes</a>.'}</span></div>` : ''}`;
 }
 
 function redesenhar(raiz, ctx) {
@@ -276,6 +298,10 @@ export function ligar(raiz, ctx) {
       case 'editar-horario': f.periodo = 'pers'; return redesenhar(raiz, novoCtx());
       case 'usar-sugerido': f.valorManual = false; f.valorTxt = ''; return redesenhar(raiz, novoCtx());
       case 'repetir': f.repetir = !f.repetir; return redesenhar(raiz, novoCtx());
+      case 'calote':
+        f.calote = !f.calote;
+        if (f.calote && f.status === 'agendado') f.status = 'realizado';
+        return redesenhar(raiz, novoCtx());
       case 'sem-menos': f.rec.intervalo = Math.max(1, f.rec.intervalo - 1); return redesenhar(raiz, novoCtx());
       case 'sem-mais': f.rec.intervalo = Math.min(8, f.rec.intervalo + 1); return redesenhar(raiz, novoCtx());
       case 'cic-menos': f.rec.cicloDias = Math.max(1, f.rec.cicloDias - 1); return redesenhar(raiz, novoCtx());
@@ -373,11 +399,35 @@ function avisoComUniao(texto, unidos, meio) {
   });
 }
 
+// Aplica a marca de calote do formulário no plantão salvo (dentro da mesma mudança).
+function comCalote(c, fn) {
+  if (!c) return fn;
+  return (s) => {
+    const r = fn(s);
+    const p = s.plantoes.find((x) => x.id === c.id);
+    if (p) {
+      if (c.ativo && podeCalote(p, hoje())) marcarCalote(s, [c.id], { obs: c.obs }, hoje());
+      else if (p.calote) tirarCalote(s, [c.id]);
+    }
+    return r;
+  };
+}
+
+function msgCalote(c, padrao) {
+  if (!c) return padrao;
+  const p = store.state.plantoes.find((x) => x.id === c.id);
+  const agora = !!(p && p.calote);
+  if (agora && !c.tinha) return 'Plantão salvo e marcado como calote.';
+  if (!agora && c.tinha) return 'Plantão salvo, sem a marca de calote.';
+  return padrao;
+}
+
 async function salvar() {
   const st = store.state;
   const erro = validar();
   if (erro) return aviso(erro);
   const dados = dadosDoForm(st);
+  const cal = f.id ? { id: f.id, ativo: !!f.calote, tinha: !!f.caloteTinha, obs: String(f.caloteObs || '') } : null;
   // Depois de salvar, volta ao calendário do mês do plantão.
   const voltarPara = `#calendario-${chaveMes(f.data)}`;
 
@@ -407,19 +457,19 @@ async function salvar() {
       const orig = st.plantoes.find((p) => p.id === f.id);
       const manter = orig && (orig.status === 'pago' || orig.status === 'realizado');
       const id = f.id, dataAtual = f.data;
-      const { unidos, meio } = mudarEUnir((s) => {
+      const { unidos, meio } = mudarEUnir(comCalote(cal, (s) => {
         if (manter) salvarPlantao(s, { ...dados, id });
         else excluirPlantao(s, id);
         return criarRecorrencia(s, {
           ...dados, ...r, valor: dados.valorManual ? dados.valor : null, inicio: f.inicio, fim: f.fim,
           dataInicio: manter && r.dataInicio <= dataAtual ? somaDias(dataAtual, 1) : r.dataInicio,
         }, hoje());
-      }, (s) => alvosDoServico(s, dados.servicoId));
+      }), (s) => alvosDoServico(s, dados.servicoId));
       avisoComUniao('Virou plantão fixo.', unidos, meio);
     } else {
       const extra = f.data !== f.dataOriginal ? { naoUnir: false } : {};
-      const { unidos, meio } = mudarEUnir((s) => salvarPlantao(s, { ...dados, ...extra, id: f.id }), () => [dados]);
-      avisoComUniao('Plantão salvo.', unidos, meio);
+      const { unidos, meio } = mudarEUnir(comCalote(cal, (s) => salvarPlantao(s, { ...dados, ...extra, id: f.id })), () => [dados]);
+      avisoComUniao(msgCalote(cal, 'Plantão salvo.'), unidos, meio);
     }
     f = null;
     location.hash = voltarPara;
@@ -433,7 +483,7 @@ async function salvar() {
     const ok = await confirmar('MOVER PLANTÃO FIXO', `Só este plantão vai de ${dataBR(f.dataOriginal)} para ${dataBR(f.data)}. Os outros da série continuam iguais.`, 'Mover só este');
     if (!ok) return;
     const id = f.id;
-    const { unidos, meio } = mudarEUnir((s) => editarSerie(s, id, { ...dados, naoUnir: false, inicio: dados.inicio || f.inicio, fim: dados.fim || f.fim }, null, 'este', hoje()), () => [dados]);
+    const { unidos, meio } = mudarEUnir(comCalote(cal, (s) => editarSerie(s, id, { ...dados, naoUnir: false, inicio: dados.inicio || f.inicio, fim: dados.fim || f.fim }, null, 'este', hoje())), () => [dados]);
     f = null;
     avisoComUniao(`Plantão movido para ${dataBR(dados.data)}.`, unidos, meio);
     location.hash = voltarPara;
@@ -454,11 +504,11 @@ async function salvar() {
   const r = dadosRec();
   const sidAntes = f.servicoOriginal || dados.servicoId;
   const { unidos, meio } = mudarEUnir(
-    (s) => editarSerie(s, f.id, { ...dados, inicio: dados.inicio || f.inicio, fim: dados.fim || f.fim }, r, escopo, hoje()),
+    comCalote(cal, (s) => editarSerie(s, f.id, { ...dados, inicio: dados.inicio || f.inicio, fim: dados.fim || f.fim }, r, escopo, hoje())),
     (s) => (escopo === 'este' ? [dados] : [...alvosDoServico(s, dados.servicoId), ...alvosDoServico(s, sidAntes)]),
   );
   f = null;
-  avisoComUniao('Plantão salvo.', unidos, meio);
+  avisoComUniao(msgCalote(cal, 'Plantão salvo.'), unidos, meio);
   location.hash = voltarPara;
 }
 

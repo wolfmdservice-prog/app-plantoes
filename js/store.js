@@ -43,6 +43,7 @@ export function estadoVazio() {
     plantoes: [],
     recorrencias: [],
     pagamentos: [],
+    calotes: [],
     feriadosExtras: [],
     ajustes: {
       diaInicio: '07:00',
@@ -119,12 +120,13 @@ export function salvarPlantao(state, dados) {
 
 export function excluirPlantao(state, id) {
   state.plantoes = state.plantoes.filter((p) => p.id !== id);
+  limparGruposCalote(state);
 }
 
 export function duplicarPlantao(state, id, novaData) {
   const o = state.plantoes.find((p) => p.id === id);
   if (!o) return null;
-  const { id: _i, recorrenciaId: _r, dataOrigem: _d, dataPagamento: _p, naoUnir: _n, ...resto } = o;
+  const { id: _i, recorrenciaId: _r, dataOrigem: _d, dataPagamento: _p, naoUnir: _n, calote: _c, ...resto } = o;
   return salvarPlantao(state, { ...resto, data: novaData || o.data, status: 'agendado', editado: false });
 }
 
@@ -143,7 +145,7 @@ export function unir24hLigado(state) {
 }
 
 export function parDiaNoite(state, servicoId, data) {
-  const ok = (x) => x.servicoId === servicoId && x.data === data && contaNoTotal(x) && x.status !== 'pago' && !x.naoUnir;
+  const ok = (x) => x.servicoId === servicoId && x.data === data && contaNoTotal(x) && x.status !== 'pago' && !x.naoUnir && !x.calote;
   const dia = state.plantoes.find((x) => ok(x) && x.periodo === 'dia');
   const noite = state.plantoes.find((x) => ok(x) && x.periodo === 'noite');
   if (!dia || !noite) return null;
@@ -447,7 +449,7 @@ export function arquivarServico(state, id, arquivar = true) {
 export function marcarRecebido(state, loteId, valorRecebido, dataRecebida = hoje(), extra = {}) {
   const [servicoId, data] = loteId.split('|');
   for (const p of state.plantoes) {
-    if (p.servicoId === servicoId && p.dataPagamento === data && p.status !== 'cancelado' && p.status !== 'trocado') p.status = 'pago';
+    if (p.servicoId === servicoId && p.dataPagamento === data && p.status !== 'cancelado' && p.status !== 'trocado' && !p.calote) p.status = 'pago';
   }
   state.pagamentos = state.pagamentos.filter((r) => r.id !== loteId);
   const reg = { id: loteId, servicoId, dataPrevista: data, valorRecebido: arred(valorRecebido), dataRecebida };
@@ -466,6 +468,76 @@ export function desmarcarRecebido(state, loteId, hojeStr = hoje()) {
   for (const p of state.plantoes) {
     if (p.servicoId === servicoId && p.dataPagamento === data && p.status === 'pago') p.status = p.data < hojeStr ? 'realizado' : 'agendado';
   }
+}
+
+// ---------- Calote ----------
+// Plantão trabalhado que não foi pago e que você dá como calote. Continua contando como
+// trabalhado (produzido, horas, contagem), mas sai do "a receber" e dos vencidos.
+// p.calote = { desde, obs?, grupoId? }. Um grupo (state.calotes) junta vários plantões
+// com um título e uma observação em comum; a observação de cada plantão continua dele.
+
+export function podeCalote(p, hojeStr = hoje()) {
+  return !!p && contaNoTotal(p) && p.status !== 'pago' && p.data <= hojeStr;
+}
+
+function limparGruposCalote(state) {
+  if (!Array.isArray(state.calotes) || !state.calotes.length) return;
+  const usados = new Set(state.plantoes.filter((p) => p.calote && p.calote.grupoId).map((p) => p.calote.grupoId));
+  state.calotes = state.calotes.filter((g) => usados.has(g.id));
+}
+
+// opcoes.obs: observação só deste(s) plantão(ões) (undefined mantém a que já tinha).
+// opcoes.grupoId: grupo (null tira do grupo; undefined mantém). Devolve quantos foram marcados.
+export function marcarCalote(state, ids, opcoes = {}, hojeStr = hoje()) {
+  const alvo = new Set(ids);
+  let n = 0;
+  for (const p of state.plantoes) {
+    if (!alvo.has(p.id) || !podeCalote(p, hojeStr)) continue;
+    const antes = p.calote || {};
+    const c = { desde: antes.desde || hojeStr };
+    const obs = opcoes.obs !== undefined ? String(opcoes.obs || '').trim() : antes.obs;
+    if (obs) c.obs = obs.slice(0, 300);
+    const g = opcoes.grupoId !== undefined ? opcoes.grupoId : antes.grupoId;
+    if (g) c.grupoId = g;
+    p.calote = c;
+    if (p.status === 'agendado') p.status = 'realizado';
+    n++;
+  }
+  limparGruposCalote(state);
+  return n;
+}
+
+export function tirarCalote(state, ids) {
+  const alvo = new Set(ids);
+  for (const p of state.plantoes) if (alvo.has(p.id)) delete p.calote;
+  limparGruposCalote(state);
+}
+
+// Cria um grupo com os plantões escolhidos. Devolve o grupo, ou null se nenhum pôde entrar.
+export function criarGrupoCalote(state, dados, ids, hojeStr = hoje()) {
+  if (!Array.isArray(state.calotes)) state.calotes = [];
+  const g = { id: novoId(), titulo: String(dados.titulo || '').trim().slice(0, 80) || 'Calote', obs: String(dados.obs || '').trim().slice(0, 1000), criadoEm: hojeStr };
+  state.calotes.push(g);
+  const n = marcarCalote(state, ids, { grupoId: g.id }, hojeStr);
+  return n ? g : null;
+}
+
+export function salvarGrupoCalote(state, id, dados) {
+  const g = (state.calotes || []).find((x) => x.id === id);
+  if (!g) return null;
+  if (dados.titulo !== undefined) g.titulo = String(dados.titulo || '').trim().slice(0, 80) || 'Calote';
+  if (dados.obs !== undefined) g.obs = String(dados.obs || '').trim().slice(0, 1000);
+  return g;
+}
+
+// Desfaz o grupo. tirarMarca: os plantões deixam de ser calote; senão ficam como calote avulso.
+export function desfazerGrupoCalote(state, id, tirarMarca = false) {
+  for (const p of state.plantoes) {
+    if (!p.calote || p.calote.grupoId !== id) continue;
+    if (tirarMarca) delete p.calote;
+    else delete p.calote.grupoId;
+  }
+  state.calotes = (state.calotes || []).filter((g) => g.id !== id);
 }
 
 // ---------- Backup ----------
@@ -510,6 +582,7 @@ export function validarBackup(txt) {
     ajustes: { ...base.ajustes, ...(dados.ajustes || {}) },
     recorrencias: dados.recorrencias || [],
     pagamentos: dados.pagamentos || [],
+    calotes: dados.calotes || [],
     feriadosExtras: dados.feriadosExtras || [],
     iniciado: true,
   };
@@ -520,6 +593,7 @@ export function validarBackup(txt) {
 
 export function migrar(st) {
   // Versão 1: nada a converter ainda. Novas versões entram aqui.
+  if (!Array.isArray(st.calotes)) st.calotes = [];
   st.versao = VERSAO_DADOS;
   return st;
 }

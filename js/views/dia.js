@@ -26,11 +26,14 @@ export function cartaoPlantao(p, s, ctx, comData = false) {
   const h = horasDoPlantao(p);
   const pers = p.periodo === 'pers';
   const statusTxt = (NOME_STATUS[p.status] || p.status).toUpperCase();
-  const vencido = p.status !== 'pago' && contaNoTotal(p) && p.dataPagamento < ctx.hoje;
+  const cal = p.calote && contaNoTotal(p) ? p.calote : null;
+  const vencido = !cal && p.status !== 'pago' && contaNoTotal(p) && p.dataPagamento < ctx.hoje;
+  const grupo = cal && cal.grupoId ? ((ctx.st && ctx.st.calotes) || []).find((g) => g.id === cal.grupoId) : null;
   const nota = notaRegra(p, s);
   return `<a class="cartao lateral" href="#plantao-${esc(p.id)}" style="border-left-color:${esc(cor)};${contaNoTotal(p) ? '' : 'opacity:.6'}">
     <div class="l1"><span class="sig" style="color:${esc(cor)}">${esc((s && s.sigla) || '?')}</span><span>${esc((s && s.nome) || 'Serviço removido')}</span>
       ${p.recorrenciaId ? `<span class="sec" title="Plantão fixo" aria-label="Plantão fixo">${ICONES.repetir}</span>` : ''}
+      ${cal ? `<span class="ic-cor" title="Calote">${ICONES.caloteP}</span>` : ''}
       <span class="val" style="${contaNoTotal(p) ? '' : 'text-decoration:line-through'}">${reais(p.valor)}</span></div>
     <div class="l2">
       ${comData ? `<span>${esc(dataBR(p.data))}</span>` : ''}
@@ -41,7 +44,8 @@ export function cartaoPlantao(p, s, ctx, comData = false) {
       ${p.status === 'trocado' && p.trocadoCom ? `<span>trocado com ${esc(p.trocadoCom)}</span>` : ''}
     </div>
     <div class="l3"><span><span style="color:var(--verde);font-weight:700">$</span> PAGAMENTO <span style="color:${vencido ? 'var(--alerta)' : 'var(--texto)'}">${esc(dataBR(p.dataPagamento))}</span></span>
-      <span class="status ${esc(p.status)}${vencido ? ' vencido' : ''}">${vencido ? 'VENCIDO' : statusTxt}</span></div>
+      ${cal ? '<span class="status calote">CALOTE</span>' : `<span class="status ${esc(p.status)}${vencido ? ' vencido' : ''}">${vencido ? 'VENCIDO' : statusTxt}</span>`}</div>
+    ${cal && (cal.obs || grupo) ? `<div class="nota-calote">${grupo ? `<span>Grupo: ${esc(grupo.titulo)}</span>` : ''}${cal.obs ? `<span>${esc(cal.obs)}</span>` : ''}</div>` : ''}
     ${nota ? `<div class="peq sec">${esc(nota)}</div>` : ''}
   </a>`;
 }

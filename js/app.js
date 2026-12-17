@@ -8,6 +8,7 @@ import * as calendario from './views/calendario.js';
 import * as dia from './views/dia.js';
 import * as plantao from './views/plantao.js';
 import * as recebimentos from './views/recebimentos.js';
+import * as calotes from './views/calotes.js';
 import * as servicos from './views/servicos.js';
 import * as servico from './views/servico.js';
 import * as ajustes from './views/ajustes.js';
@@ -27,7 +28,7 @@ function lerRota() {
 }
 
 const TELAS = {
-  calendario, dia, novo: plantao, plantao, recebimentos, servicos, servico, ajustes, inicio,
+  calendario, dia, novo: plantao, plantao, recebimentos, calotes, servicos, servico, ajustes, inicio,
 };
 
 let ultimaRota = '';

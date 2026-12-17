@@ -5,7 +5,7 @@
 // alteração mais recente de cada unidade; uma unidade apagada fica marcada (v: null) para
 // que o apagamento também chegue aos outros aparelhos.
 
-export const COLECOES = ['servicos', 'plantoes', 'recorrencias', 'pagamentos'];
+export const COLECOES = ['servicos', 'plantoes', 'recorrencias', 'pagamentos', 'calotes'];
 const TOPO = ['iniciado', 'exemplo'];
 
 // Mapa chave -> texto JSON de cada unidade do estado.

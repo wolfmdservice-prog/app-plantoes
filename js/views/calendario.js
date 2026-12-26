@@ -116,16 +116,18 @@ export function render(ctx) {
       ${bolinha(s.cor)}<b>${esc(s.sigla || '?')}</b><span class="sec">${esc(s.nome)}</span></button>`).join('');
 
   const sr = servicoRapido(st);
-  const p24 = st.ajustes.rapidoPeriodo === '24h';
+  const rp = ['faixa', 'faixa6', '24h'].includes(st.ajustes.rapidoPeriodo) ? st.ajustes.rapidoPeriodo : 'faixa';
+  const p24 = rp === '24h';
   const rapido = sr ? `<section class="rapido${modoExcluir ? ' excluindo' : ''}" aria-label="Lançamento rápido">
       <span class="rotulo">${modoExcluir ? 'TOQUE LONGO EXCLUI' : 'TOQUE LONGO LANÇA'}</span>
       <div class="servs" role="radiogroup" aria-label="O que o toque longo faz">${ativos.map((s) => `<button type="button" class="serv-chip" role="radio" data-rapido="${esc(s.id)}" aria-checked="${!modoExcluir && s.id === sr.id}">
         ${bolinha(s.cor)}<b>${esc(s.sigla || '?')}</b></button>`).join('')}<button type="button" class="serv-chip chip-excluir" role="radio" data-rapido-excluir aria-checked="${modoExcluir}">${ICONES.lixo}<b>EXCLUIR</b></button></div>
       ${modoExcluir ? `<span class="peq sec">Segure a faixa de dia ou de noite para excluir só aquele período; num 24h, o outro período continua. Plantão pago não sai por aqui. Toque num serviço para voltar a lançar.</span>` : `<div class="seg" role="radiogroup" aria-label="Período do lançamento rápido">
-        <button type="button" role="radio" aria-checked="${!p24}" data-rapido-periodo="faixa">${ICONES.sol}${ICONES.lua} FAIXA TOCADA</button>
+        <button type="button" role="radio" aria-checked="${rp === 'faixa'}" data-rapido-periodo="faixa">${ICONES.sol}${ICONES.lua} 12H</button>
+        <button type="button" role="radio" aria-checked="${rp === 'faixa6'}" data-rapido-periodo="faixa6">${ICONES.sol}${ICONES.lua} 6H</button>
         <button type="button" role="radio" aria-checked="${p24}" data-rapido-periodo="24h">24H</button>
       </div>
-      <span class="peq sec">${esc(sr.sigla || '?')} · ${p24 ? '24h em qualquer faixa' : 'dia ou noite, conforme a faixa que você segurar'}</span>`}
+      <span class="peq sec">${esc(sr.sigla || '?')} · ${p24 ? '24h em qualquer faixa' : rp === 'faixa6' ? '6 horas de dia ou de noite, conforme a faixa que você segurar, pela metade do valor de 12 h' : '12 horas de dia ou de noite, conforme a faixa que você segurar'}</span>`}
     </section>` : '';
 
   const r = resumoMes(st, chave, ctx.hoje);
@@ -243,21 +245,22 @@ function lancamentoRapido(data, periodo) {
   const st = store.state;
   const s = servicoRapido(st);
   if (st.ajustes.rapidoPeriodo === '24h') periodo = '24h';
+  const seis = st.ajustes.rapidoPeriodo === 'faixa6' && periodo !== '24h';
   if (!s) {
     location.hash = '#servico-novo';
     return;
   }
   const antes = store.foto();
   const { p, unido } = store.mudar((stt) => {
-    const novo = salvarPlantao(stt, { servicoId: s.id, data, periodo });
-    const u = unir24h(stt, novo.servicoId, novo.data);
+    const novo = salvarPlantao(stt, { servicoId: s.id, data, periodo, ...(seis ? { duracao: 6 } : {}) });
+    const u = seis ? null : unir24h(stt, novo.servicoId, novo.data);
     return { p: u || novo, unido: !!u };
   });
   if (navigator.vibrate) navigator.vibrate(20);
   const quando = dataBR(data).slice(0, 5);
   aviso(unido
     ? `${s.sigla} dia + noite em ${quando} viraram 24h · ${reaisCurto(p.valor)}`
-    : `${s.sigla} ${periodo === 'dia' ? 'dia' : periodo === '24h' ? '24h' : 'noite'} em ${quando} · ${reaisCurto(p.valor)}`, {
+    : `${s.sigla} ${periodo === 'dia' ? 'dia' : periodo === '24h' ? '24h' : 'noite'}${seis ? ' 6h' : ''} em ${quando} · ${reaisCurto(p.valor)}`, {
     texto: 'DESFAZER',
     fazer: () => (unido ? store.voltar(antes) : store.mudar((stt) => excluirPlantao(stt, p.id))),
   });

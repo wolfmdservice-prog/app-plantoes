@@ -112,6 +112,12 @@ export function duracaoHoras(inicio, fim) {
   return dif / 60;
 }
 
+// Soma horas a um horário, dando a volta na meia-noite: somaHoras('19:00', 6) → '01:00'.
+export function somaHoras(hhmm, h) {
+  const t = (((minutos(hhmm) + Math.round(h * 60)) % 1440) + 1440) % 1440;
+  return `${pad2(Math.floor(t / 60))}:${pad2(t % 60)}`;
+}
+
 // ---------- Dinheiro ----------
 
 export function reais(v, casas = 2) {

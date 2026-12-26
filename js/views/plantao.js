@@ -5,12 +5,12 @@ import {
   store, salvarPlantao, servicoPorId, duplicarPlantao, criarRecorrencia, editarSerie, excluirSerie, excluirPlantao,
   unirNasDatas, marcarSeparados, alvosDoServico, unir24hLigado, podeCalote, marcarCalote, tirarCalote,
 } from '../store.js';
-import { valorSugerido, horarioDoPeriodo, conflitos, horasDoPlantao, PERIODOS, STATUS, mapaServicos } from '../calculos.js';
+import { valorSugerido, horarioDoPeriodo, conflitos, horasDoPlantao, PERIODOS, STATUS, mapaServicos, eh6h, faixaDoPlantao } from '../calculos.js';
 import { dataPagamento, descreverRegra } from '../regras.js';
 import { descreverRecorrencia, descreverTermino } from '../recorrencia.js';
 import {
   parseData, diaSemana, somaDias, chaveMes, SEMANA, SEMANA_CURTA, SEMANA_LETRA, MESES_CURTOS, dataBR, reais, esc, pad2,
-  lerValor, valorEditavel, duracaoHoras, hoje,
+  lerValor, valorEditavel, duracaoHoras, hoje, somaHoras,
 } from '../util.js';
 import { ICONES, CIRCUITO, topoInterno, bolinha, barraInferior, dialogo, confirmar, aviso } from '../ui.js';
 
@@ -38,7 +38,7 @@ function iniciar(ctx) {
     const base = recPadrao(p.data);
     const recForm = rec ? { ...base, ...Object.fromEntries(CAMPOS_REC.map((c) => [c, rec[c]])), dataInicio: rec.dataInicio, dataFim: rec.dataFim || '' } : base;
     f = {
-      chave, id: p.id, servicoId: p.servicoId, data: p.data, dataOriginal: p.data, servicoOriginal: p.servicoId, dataSerie: p.dataOrigem || p.data, periodo: p.periodo, inicio: p.inicio, fim: p.fim,
+      chave, id: p.id, servicoId: p.servicoId, data: p.data, dataOriginal: p.data, servicoOriginal: p.servicoId, dataSerie: p.dataOrigem || p.data, periodo: p.periodo, duracao: eh6h(p) ? 6 : 12, inicio: p.inicio, fim: p.fim,
       valorManual: !!p.valorManual, valorTxt: valorEditavel(p.valor), status: p.status, trocadoCom: p.trocadoCom || '',
       observacao: p.observacao || '', recorrenciaId: rec ? rec.id : null, repetir: !!rec, rec: recForm,
       recOriginal: rec ? JSON.stringify(Object.fromEntries(CAMPOS_REC.map((c) => [c, recForm[c]]))) : null,
@@ -53,15 +53,20 @@ function iniciar(ctx) {
   const ult = ativos.find((s) => s.id === st.ajustes.ultimoServico) || ativos[0];
   const h = horarioDoPeriodo(periodo, st.ajustes);
   f = {
-    chave, id: null, servicoId: ult ? ult.id : null, data, periodo, inicio: h.inicio, fim: h.fim,
+    chave, id: null, servicoId: ult ? ult.id : null, data, periodo, duracao: 12, inicio: h.inicio, fim: h.fim,
     valorManual: false, valorTxt: '', status: data < ctx.hoje ? 'realizado' : 'agendado', trocadoCom: '', observacao: '',
     recorrenciaId: null, repetir: false, rec: recPadrao(data), calote: false, caloteTinha: false, caloteObs: '', caloteGrupo: null,
   };
 }
 
+// O formulário está num plantão de 6 horas?
+function seisF() {
+  return f.duracao === 6 && (f.periodo === 'dia' || f.periodo === 'noite');
+}
+
 function sugerido(st) {
   const s = servicoPorId(st, f.servicoId);
-  return valorSugerido(s, f.periodo, f.data, f.inicio, f.fim, st.feriadosExtras);
+  return valorSugerido(s, f.periodo, f.data, f.inicio, f.fim, st.feriadosExtras, seisF() ? 6 : null);
 }
 
 function valorAtual(st) {
@@ -133,9 +138,9 @@ export function render(ctx) {
   const sug = sugerido(st);
   const valor = valorAtual(st);
   const pg = s ? dataPagamento(f.data, s, st.feriadosExtras) : null;
-  const conf = s ? conflitos(st, { id: f.id, data: f.data, periodo: f.periodo, inicio: f.inicio }, st.ajustes) : [];
+  const conf = s ? conflitos(st, { id: f.id, data: f.data, periodo: f.periodo, inicio: f.inicio, fim: f.fim, ...(seisF() ? { duracao: 6 } : {}) }, st.ajustes) : [];
   const mapa = mapaServicos(st);
-  const h = f.periodo === '24h' ? 24 : duracaoHoras(f.inicio, f.fim);
+  const h = f.periodo === '24h' ? 24 : seisF() ? 6 : duracaoHoras(f.inicio, f.fim);
   const parceiro = vaiUnir(st);
 
   const botoesServ = servs.map((x) => `<button type="button" data-servico="${esc(x.id)}" aria-pressed="${x.id === f.servicoId}"
@@ -166,11 +171,18 @@ export function render(ctx) {
 
       <div class="campo"><span class="rotulo">PERÍODO</span>
         <div class="seg" role="radiogroup" aria-label="Período">${per}</div>
-        ${f.periodo === 'pers' ? `<div class="linha2">
+        ${f.periodo === 'dia' || f.periodo === 'noite' ? `<div class="seg" role="radiogroup" aria-label="Duração">
+            <button type="button" role="radio" aria-checked="${!seisF()}" data-duracao="12">12 HORAS</button>
+            <button type="button" role="radio" aria-checked="${seisF()}" data-duracao="6">6 HORAS</button>
+          </div>` : ''}
+        ${seisF() ? `<div class="linha2">
+            <div class="mini"><label for="f-ini">Início</label><input id="f-ini" class="entrada mono" type="time" value="${esc(f.inicio)}" data-campo="inicio"></div>
+            <div class="mini"><span class="rotulo">Fim</span><span class="entrada mono" style="display:flex;align-items:center">${esc(f.fim)}</span></div>
+          </div>` : f.periodo === 'pers' ? `<div class="linha2">
             <div class="mini"><label for="f-ini">Início</label><input id="f-ini" class="entrada mono" type="time" value="${esc(f.inicio)}" data-campo="inicio"></div>
             <div class="mini"><label for="f-fim">Fim</label><input id="f-fim" class="entrada mono" type="time" value="${esc(f.fim)}" data-campo="fim"></div>
           </div>` : `<button type="button" class="opc" data-acao="editar-horario" style="justify-content:space-between;width:100%"><span class="mono">${esc(f.inicio)} – ${esc(f.fim)}</span><span>Editar horário</span></button>`}
-        <span class="peq sec">${Number(h.toFixed(1)).toLocaleString('pt-BR')} h${f.periodo === 'noite' || (f.periodo === 'pers' && f.fim <= f.inicio) ? ' · passa da meia-noite e conta no dia em que começa' : ''}</span>
+        <span class="peq sec">${Number(h.toFixed(1)).toLocaleString('pt-BR')} h${seisF() ? ' · metade do valor de 12 h · não vira 24h' : ''}${(f.periodo === 'noite' && f.fim <= f.inicio) || (f.periodo === 'pers' && f.fim <= f.inicio) ? ' · passa da meia-noite e conta no dia em que começa' : ''}</span>
       </div>
 
       ${parceiro ? `<div class="aviso" data-uniao>Já tem ${esc((s || {}).sigla || '')} ${parceiro.periodo === 'dia' ? 'de dia' : 'à noite'} nesse dia. Ao salvar, os dois viram um plantão de 24h.</div>` : ''}
@@ -245,6 +257,9 @@ export function ligar(raiz, ctx) {
     el.addEventListener('input', () => {
       if (campo === 'valor') { f.valorManual = true; f.valorTxt = el.value; return; }
       f[campo] = el.value;
+      if (campo === 'inicio' && seisF() && /^\d{2}:\d{2}$/.test(el.value)) {
+        f.fim = somaHoras(el.value, 6);
+      }
     });
     el.addEventListener('change', () => {
       if (campo === 'data' && el.value) {
@@ -256,6 +271,7 @@ export function ligar(raiz, ctx) {
         }
       }
       if (campo === 'valor' && el.value.trim() === '') f.valorManual = false;
+      if (campo === 'inicio' && seisF() && f.inicio) f.periodo = faixaDoPlantao({ periodo: 'pers', inicio: f.inicio }, st.ajustes);
       if (['data', 'inicio', 'fim', 'valor', 'status'].includes(campo)) redesenhar(raiz, novoCtx());
     });
   });
@@ -275,7 +291,12 @@ export function ligar(raiz, ctx) {
     if (ds.servico) { f.servicoId = ds.servico; return redesenhar(raiz, novoCtx()); }
     if (ds.periodo) {
       f.periodo = ds.periodo;
-      if (f.periodo !== 'pers') Object.assign(f, horarioDoPeriodo(f.periodo, st.ajustes));
+      if (f.periodo !== 'pers') Object.assign(f, horarioDoPeriodo(f.periodo, st.ajustes, seisF() ? 6 : null));
+      return redesenhar(raiz, novoCtx());
+    }
+    if (ds.duracao) {
+      f.duracao = Number(ds.duracao) === 6 ? 6 : 12;
+      Object.assign(f, horarioDoPeriodo(f.periodo, st.ajustes, seisF() ? 6 : null));
       return redesenhar(raiz, novoCtx());
     }
     if (ds.status) { f.status = ds.status; return redesenhar(raiz, novoCtx()); }
@@ -323,10 +344,11 @@ function pickRec(r) {
 function dadosDoForm(st) {
   const v = valorAtual(st);
   const dados = {
-    servicoId: f.servicoId, data: f.data, periodo: f.periodo, observacao: f.observacao.trim(),
+    servicoId: f.servicoId, data: f.data, periodo: f.periodo, duracao: seisF() ? 6 : 12, observacao: f.observacao.trim(),
     status: f.status, trocadoCom: f.status === 'trocado' ? f.trocadoCom.trim() : '',
   };
   if (f.periodo === 'pers') { dados.inicio = f.inicio; dados.fim = f.fim; }
+  if (seisF()) { dados.inicio = f.inicio; dados.fim = f.fim; }
   if (f.valorManual) { dados.valor = v; dados.valorManual = true; } else { dados.valor = undefined; dados.valorManual = false; }
   return dados;
 }
@@ -335,6 +357,7 @@ function validar() {
   if (!f.servicoId) return 'Escolha o serviço.';
   if (!f.data) return 'Escolha a data.';
   if (f.periodo === 'pers' && (!f.inicio || !f.fim)) return 'Preencha o horário de início e fim.';
+  if (seisF() && !f.inicio) return 'Preencha o horário de início.';
   if (f.valorManual && lerValor(f.valorTxt) < 0) return 'O valor não pode ser negativo.';
   if (f.repetir) {
     if (!f.rec.dataInicio) return 'A repetição precisa de uma data de início.';
@@ -346,6 +369,8 @@ function validar() {
 
 function dadosRec() {
   const r = { ...f.rec };
+  // Período, duração e horário vêm do plantão, não do padrão de repetição.
+  delete r.duracao; delete r.periodo; delete r.inicio; delete r.fim; delete r.servicoId; delete r.valor; delete r.observacao;
   if (r.padrao === 'mensal') {
     const { d } = parseData(f.data);
     r.diaMes = d; r.ordem = Math.min(5, Math.ceil(d / 7)); r.diaSemanaMes = diaSemana(f.data);
@@ -361,12 +386,13 @@ function dadosRec() {
 function vaiUnir(st) {
   if (!unir24hLigado(st) || f.repetir) return null;
   if (f.periodo !== 'dia' && f.periodo !== 'noite') return null;
+  if (seisF()) return null;
   if (f.status === 'cancelado' || f.status === 'trocado' || f.status === 'pago') return null;
   const atual = f.id ? st.plantoes.find((p) => p.id === f.id) : null;
   if (atual && atual.naoUnir && f.data === f.dataOriginal) return null;
   const outro = f.periodo === 'dia' ? 'noite' : 'dia';
   return st.plantoes.find((x) => x.id !== f.id && x.servicoId === f.servicoId && x.data === f.data && x.periodo === outro
-    && x.status !== 'cancelado' && x.status !== 'trocado' && x.status !== 'pago' && !x.naoUnir
+    && x.status !== 'cancelado' && x.status !== 'trocado' && x.status !== 'pago' && !x.naoUnir && !eh6h(x)
     && !(x.recorrenciaId && f.recorrenciaId)) || null;
 }
 

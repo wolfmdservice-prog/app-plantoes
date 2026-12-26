@@ -3,15 +3,12 @@
 // cada plantão continua com a sua própria observação.
 
 import { store, podeCalote, marcarCalote, tirarCalote, criarGrupoCalote, salvarGrupoCalote, desfazerGrupoCalote } from '../store.js';
-import { resumoCalotes, mapaServicos } from '../calculos.js';
+import { resumoCalotes, mapaServicos, nomePeriodo } from '../calculos.js';
 import { dataBR, reais, reaisCurto, esc, hoje } from '../util.js';
 import { ICONES, CIRCUITO, topoInterno, bolinha, barraInferior, dialogo, aviso } from '../ui.js';
 
 function periodoTxt(p) {
-  if (p.periodo === '24h') return '24h';
-  if (p.periodo === 'noite') return 'noite';
-  if (p.periodo === 'dia') return 'dia';
-  return `${p.inicio || ''}–${p.fim || ''}`;
+  return nomePeriodo(p);
 }
 
 function linhaPlantao(p, s, grupoId) {

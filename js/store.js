@@ -2,13 +2,13 @@
 // As funções que mudam o estado recebem o estado como parâmetro, para poderem
 // ser testadas no Node; o objeto `store` cuida de gravar e avisar as telas.
 
-import { novoId, hoje, somaMeses, somaDias, chaveMes, dataNoMes, parseData, arred } from './util.js';
+import { novoId, hoje, somaMeses, somaDias, chaveMes, dataNoMes, parseData, arred, somaHoras, duracaoHoras } from './util.js';
 import { dataPagamento } from './regras.js';
 import { datasDaRecorrencia } from './recorrencia.js';
-import { valorSugerido, horarioDoPeriodo, contaNoTotal } from './calculos.js';
+import { valorSugerido, horarioDoPeriodo, contaNoTotal, eh6h, faixaDoPlantao } from './calculos.js';
 import { unidades, carimbar, metaVazia, montar, metaDoDocumento } from './sincronia.js';
 
-export const VERSAO_DADOS = 1;
+export const VERSAO_DADOS = 2;
 const CHAVE = 'app-plantoes:v1';
 const HORIZONTE_MESES = 12;
 
@@ -81,15 +81,26 @@ export function servicoPorId(state, id) {
   return state.servicos.find((s) => s.id === id) || null;
 }
 
+// duracao só existe em plantão de 6 horas (dia ou noite); 12 h e os outros não levam o campo.
+function acertarDuracao(o) {
+  if (Number(o.duracao) === 6 && (o.periodo === 'dia' || o.periodo === 'noite')) o.duracao = 6;
+  else delete o.duracao;
+}
+
 function preencherPlantao(state, p) {
   const s = servicoPorId(state, p.servicoId);
-  if (p.periodo !== 'pers') {
-    const h = horarioDoPeriodo(p.periodo, state.ajustes);
+  acertarDuracao(p);
+  if (eh6h(p) && p.inicio) {
+    // 6 horas com início escolhido: o fim é 6 h depois e o período segue o horário de início.
+    p.periodo = faixaDoPlantao({ periodo: 'pers', inicio: p.inicio }, state.ajustes);
+    p.fim = somaHoras(p.inicio, 6);
+  } else if (p.periodo !== 'pers') {
+    const h = horarioDoPeriodo(p.periodo, state.ajustes, p.duracao);
     p.inicio = h.inicio;
     p.fim = h.fim;
   }
   if (p.valor === undefined || p.valor === null || p.valor === '') {
-    p.valor = valorSugerido(s, p.periodo, p.data, p.inicio, p.fim, state.feriadosExtras);
+    p.valor = valorSugerido(s, p.periodo, p.data, p.inicio, p.fim, state.feriadosExtras, p.duracao);
     p.valorManual = false;
   }
   if (p.status !== 'pago' || !p.dataPagamento) p.dataPagamento = dataPagamento(p.data, s, state.feriadosExtras);
@@ -145,7 +156,7 @@ export function unir24hLigado(state) {
 }
 
 export function parDiaNoite(state, servicoId, data) {
-  const ok = (x) => x.servicoId === servicoId && x.data === data && contaNoTotal(x) && x.status !== 'pago' && !x.naoUnir && !x.calote;
+  const ok = (x) => x.servicoId === servicoId && x.data === data && contaNoTotal(x) && x.status !== 'pago' && !x.naoUnir && !x.calote && !eh6h(x);
   const dia = state.plantoes.find((x) => ok(x) && x.periodo === 'dia');
   const noite = state.plantoes.find((x) => ok(x) && x.periodo === 'noite');
   if (!dia || !noite) return null;
@@ -249,6 +260,7 @@ function plantaoDaRecorrencia(state, rec, data) {
     servicoId: rec.servicoId,
     data,
     periodo: rec.periodo,
+    ...(rec.duracao === 6 ? { duracao: 6 } : {}),
     inicio: rec.inicio,
     fim: rec.fim,
     valor: rec.valor === null || rec.valor === undefined ? undefined : rec.valor,
@@ -286,6 +298,7 @@ export function criarRecorrencia(state, dados, hojeStr = hoje()) {
     id: novoId(),
     servicoId: dados.servicoId,
     periodo: dados.periodo,
+    duracao: dados.duracao,
     inicio: dados.inicio,
     fim: dados.fim,
     valor: dados.valor ?? null,
@@ -305,18 +318,26 @@ export function criarRecorrencia(state, dados, hojeStr = hoje()) {
     excecoes: [],
     ativa: true,
   };
-  if (rec.periodo !== 'pers') Object.assign(rec, horarioDoPeriodo(rec.periodo, state.ajustes));
+  horarioDaSerie(state, rec);
   state.recorrencias.push(rec);
   state.ajustes.ultimoServico = rec.servicoId;
   gerarOcorrencias(state, hojeStr);
   return rec;
 }
 
+function horarioDaSerie(state, rec) {
+  acertarDuracao(rec);
+  if (rec.duracao === 6 && rec.inicio) {
+    rec.periodo = faixaDoPlantao({ periodo: 'pers', inicio: rec.inicio }, state.ajustes);
+    rec.fim = somaHoras(rec.inicio, 6);
+  } else if (rec.periodo !== 'pers') Object.assign(rec, horarioDoPeriodo(rec.periodo, state.ajustes, rec.duracao));
+}
+
 function preservar(p) {
   return p.status === 'pago' || p.status === 'realizado' || p.editado;
 }
 
-const CAMPOS_REC = ['servicoId', 'periodo', 'inicio', 'fim', 'valor', 'observacao', 'padrao', 'intervalo', 'diasSemana', 'cicloDias', 'mensalModo', 'diaMes', 'ordem', 'diaSemanaMes', 'terminoTipo', 'dataFim', 'ocorrencias'];
+const CAMPOS_REC = ['servicoId', 'periodo', 'duracao', 'inicio', 'fim', 'valor', 'observacao', 'padrao', 'intervalo', 'diasSemana', 'cicloDias', 'mensalModo', 'diaMes', 'ordem', 'diaSemanaMes', 'terminoTipo', 'dataFim', 'ocorrencias'];
 
 function encerrarAntesDe(state, rec, data) {
   // A série passa a terminar no dia anterior a `data`.
@@ -346,7 +367,7 @@ export function editarSerie(state, plantaoId, dadosPlantao, dadosRec, escopo, ho
     const original = { ...rec };
     encerrarAntesDe(state, rec, inicio);
     excluirPlantao(state, plantaoId);
-    const base = { ...original, ...(dadosRec || {}), ...pick(dadosPlantao, ['servicoId', 'periodo', 'inicio', 'fim', 'observacao']) };
+    const base = { ...original, ...(dadosRec || {}), ...pick(dadosPlantao, ['servicoId', 'periodo', 'duracao', 'inicio', 'fim', 'observacao']) };
     base.valor = dadosPlantao.valorManual ? dadosPlantao.valor : null;
     base.dataInicio = dadosPlantao.data || inicio;
     if (base.terminoTipo === 'ocorrencias') base.terminoTipo = 'nunca';
@@ -354,10 +375,10 @@ export function editarSerie(state, plantaoId, dadosPlantao, dadosRec, escopo, ho
     return;
   }
   // todos
-  const novo = { ...(dadosRec || {}), ...pick(dadosPlantao, ['servicoId', 'periodo', 'inicio', 'fim', 'observacao']) };
+  const novo = { ...(dadosRec || {}), ...pick(dadosPlantao, ['servicoId', 'periodo', 'duracao', 'inicio', 'fim', 'observacao']) };
   novo.valor = dadosPlantao.valorManual ? dadosPlantao.valor : null;
   for (const c of CAMPOS_REC) if (novo[c] !== undefined) rec[c] = novo[c];
-  if (rec.periodo !== 'pers') Object.assign(rec, horarioDoPeriodo(rec.periodo, state.ajustes));
+  horarioDaSerie(state, rec);
   state.plantoes = state.plantoes.filter((x) => !(x.recorrenciaId === rec.id && x.data >= hojeStr && !preservar(x)));
   gerarOcorrencias(state, hojeStr);
 }
@@ -432,7 +453,7 @@ export function recalcularServico(state, servicoId) {
     if (p.servicoId !== servicoId || p.status === 'pago') continue;
     if (recebidos.has(`${p.servicoId}|${p.dataPagamento}`)) continue;
     p.dataPagamento = dataPagamento(p.data, s, state.feriadosExtras);
-    if (!p.valorManual && p.status === 'agendado') p.valor = valorSugerido(s, p.periodo, p.data, p.inicio, p.fim, state.feriadosExtras);
+    if (!p.valorManual && p.status === 'agendado') p.valor = valorSugerido(s, p.periodo, p.data, p.inicio, p.fim, state.feriadosExtras, p.duracao);
     n++;
   }
   return n;
@@ -592,10 +613,34 @@ export function validarBackup(txt) {
 }
 
 export function migrar(st) {
-  // Versão 1: nada a converter ainda. Novas versões entram aqui.
   if (!Array.isArray(st.calotes)) st.calotes = [];
+  if ((Number(st.versao) || 1) < 2) converter6h(st);
   st.versao = VERSAO_DADOS;
   return st;
+}
+
+// Versão 2: plantão personalizado de exatamente 6 horas vira plantão de 6 horas do período
+// em que começa, com o mesmo horário. Os não pagos sem valor digitado passam a valer metade do 12 h.
+export function converter6h(st) {
+  let n = 0;
+  const ajustes = st.ajustes || {};
+  const seis = (o) => o && o.periodo === 'pers' && o.inicio && o.fim && duracaoHoras(o.inicio, o.fim) === 6;
+  for (const rec of st.recorrencias || []) {
+    if (!seis(rec)) continue;
+    rec.periodo = faixaDoPlantao({ periodo: 'pers', inicio: rec.inicio }, ajustes);
+    rec.duracao = 6;
+  }
+  for (const p of st.plantoes || []) {
+    if (!seis(p)) continue;
+    p.periodo = faixaDoPlantao({ periodo: 'pers', inicio: p.inicio }, ajustes);
+    p.duracao = 6;
+    if (!p.valorManual && p.status !== 'pago') {
+      const s = (st.servicos || []).find((x) => x.id === p.servicoId) || null;
+      p.valor = valorSugerido(s, p.periodo, p.data, p.inicio, p.fim, st.feriadosExtras || [], 6);
+    }
+    n++;
+  }
+  return n;
 }
 
 // ---------- Dados de exemplo ----------
@@ -651,13 +696,17 @@ export function dadosExemplo(hojeStr = hoje()) {
 
 // ---------- Persistência ----------
 
+// Lê o que está gravado. Devolve { st, cru }: st já convertido; cru como estava (para a sincronia
+// saber o que a conversão mudou).
 function ler() {
   try {
     const txt = globalThis.localStorage && globalThis.localStorage.getItem(CHAVE);
     if (!txt) return null;
     const st = JSON.parse(txt);
     const base = estadoVazio();
-    return migrar({ ...base, ...st, ajustes: { ...base.ajustes, ...(st.ajustes || {}) } });
+    const cru = { ...base, ...st, ajustes: { ...base.ajustes, ...(st.ajustes || {}) } };
+    const antes = (Number(cru.versao) || 1) < VERSAO_DADOS ? unidades(cru) : null;
+    return { st: migrar(cru), antes };
   } catch (e) {
     return null;
   }
@@ -683,8 +732,8 @@ export const store = {
   aoGravar: null,
 
   carregar() {
-    const st = ler();
-    if (st) this.state = st;
+    const lido = ler();
+    if (lido) this.state = lido.st;
     try {
       globalThis.localStorage.setItem(CHAVE + ':teste', '1');
       globalThis.localStorage.removeItem(CHAVE + ':teste');
@@ -693,8 +742,10 @@ export const store = {
     }
     // Sem registro anterior, o que já está no aparelho conta como alterado no momento 0.
     this.meta = lerMeta() || metaVazia();
-    this.antes = unidades(this.state);
-    if (this.state.iniciado && gerarOcorrencias(this.state)) this.gravar();
+    this.antes = (lido && lido.antes) || unidades(this.state);
+    // Uma conversão de versão (ex.: plantões de 6 h) entra como alteração deste aparelho.
+    const converteu = !!(lido && lido.antes);
+    if ((this.state.iniciado && gerarOcorrencias(this.state)) || converteu) this.gravar();
     return this.state;
   },
 

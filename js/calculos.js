@@ -1,7 +1,7 @@
 // Cálculos do app: horas, valores, lotes de pagamento e resumos do mês.
 // Funções puras sobre o estado; testadas em tests/.
 
-import { duracaoHoras, minutos, chaveMes, somaMesChave, arred } from './util.js';
+import { duracaoHoras, minutos, chaveMes, somaMesChave, arred, somaHoras } from './util.js';
 import { ehFimDeSemanaOuFeriado } from './feriados.js';
 
 export const STATUS = [
@@ -29,9 +29,23 @@ export function horariosPadrao(ajustes = {}) {
   };
 }
 
-export function horarioDoPeriodo(periodo, ajustes) {
+// Plantão de 6 horas: dia ou noite com duracao 6. Vale metade do de 12 h e não vira 24h.
+export function eh6h(p) {
+  return !!p && Number(p.duracao) === 6 && (p.periodo === 'dia' || p.periodo === 'noite');
+}
+
+export function horarioDoPeriodo(periodo, ajustes, duracao) {
   const h = horariosPadrao(ajustes);
-  return h[periodo] || h.dia;
+  const base = h[periodo] || h.dia;
+  if (Number(duracao) === 6 && (periodo === 'dia' || periodo === 'noite')) return { inicio: base.inicio, fim: somaHoras(base.inicio, 6) };
+  return base;
+}
+
+// Nome curto do período para listas: 'dia', 'noite 6h', '24h', 'personalizado'.
+export function nomePeriodo(p) {
+  if (p.periodo === '24h') return '24h';
+  if (p.periodo === 'dia' || p.periodo === 'noite') return eh6h(p) ? `${p.periodo} 6h` : p.periodo;
+  return 'personalizado';
 }
 
 // Contagem em plantões inteiros: 12 h = 1 plantão, 24 h = 2. Sem frações; um plantão curto conta 1.
@@ -45,6 +59,7 @@ export function contarPlantoes(lista) {
 
 export function horasDoPlantao(p) {
   if (p.periodo === '24h') return 24;
+  if (eh6h(p)) return 6;
   if (p.inicio && p.fim) return duracaoHoras(p.inicio, p.fim);
   return 12;
 }
@@ -59,7 +74,7 @@ export function faixaDoPlantao(p, ajustes = {}) {
   return ini >= dIni && ini < nIni ? 'dia' : 'noite';
 }
 
-export function valorSugerido(servico, periodo, data, inicio, fim, feriadosExtras = []) {
+export function valorSugerido(servico, periodo, data, inicio, fim, feriadosExtras = [], duracao = null) {
   if (!servico) return 0;
   const v = servico.valores || {};
   let base;
@@ -68,6 +83,8 @@ export function valorSugerido(servico, periodo, data, inicio, fim, feriadosExtra
   else if (periodo === '24h') base = Number(v.h24) || (Number(v.dia) || 0) + (Number(v.noite) || 0);
   else base = (Number(v.hora) || 0) * duracaoHoras(inicio || '07:00', fim || '19:00');
   if (data && Number(v.adicional) && ehFimDeSemanaOuFeriado(data, feriadosExtras)) base += Number(v.adicional);
+  // Plantão de 6 horas: sempre metade do plantão de 12 h do mesmo período.
+  if (Number(duracao) === 6 && (periodo === 'dia' || periodo === 'noite')) base /= 2;
   return arred(base);
 }
 
@@ -186,12 +203,20 @@ export function projecao(state, chaveInicial, n, hojeStr, modo = 'bruto') {
 }
 
 // Plantões do mesmo dia e mesmo período (aviso de conflito).
+function cruzam(a, b) {
+  const ia = minutos(a.inicio), ib = minutos(b.inicio);
+  const fa = ia + horasDoPlantao(a) * 60, fb = ib + horasDoPlantao(b) * 60;
+  return ia < fb && ib < fa;
+}
+
 export function conflitos(state, p, ajustes) {
   const faixa = faixaDoPlantao(p, ajustes);
   return state.plantoes.filter((o) => {
     if (o.id === p.id || o.data !== p.data || !contaNoTotal(o)) return false;
     const f = faixaDoPlantao(o, ajustes);
-    return f === faixa || f === '24h' || faixa === '24h';
+    if (!(f === faixa || f === '24h' || faixa === '24h')) return false;
+    if ((eh6h(p) || eh6h(o)) && p.inicio && o.inicio && f === faixa) return cruzam(p, o);
+    return true;
   });
 }
 

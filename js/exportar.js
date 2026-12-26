@@ -1,6 +1,6 @@
 // Exportações: agenda (.ics, para o Google Agenda) e relatório do mês (.csv, para planilha).
 
-import { mapaServicos, contaNoTotal, horasDoPlantao, liquido, resumoMes, STATUS, PERIODOS, contarPlantoes } from './calculos.js';
+import { mapaServicos, contaNoTotal, horasDoPlantao, liquido, resumoMes, STATUS, PERIODOS, contarPlantoes, eh6h } from './calculos.js';
 import { somaDias, diaSemana, SEMANA_CURTA, dataBR, MESES } from './util.js';
 import { nomeTipoPagamento } from './store.js';
 
@@ -72,7 +72,7 @@ export function gerarICS(state, opcoes = {}) {
       `DTSTAMP:${agora}`,
       `DTSTART:${dataHora(p.data, inicio)}`,
       `DTEND:${dataHora(dataFim, fim)}`,
-      `SUMMARY:${textoICS(`Plantão ${s.sigla || ''} · ${NOME_PERIODO[p.periodo] || p.periodo}`.replace('  ', ' '))}`,
+      `SUMMARY:${textoICS(`Plantão ${s.sigla || ''} · ${NOME_PERIODO[p.periodo] || p.periodo}${eh6h(p) ? ' 6h' : ''}`.replace('  ', ' '))}`,
       local ? `LOCATION:${textoICS(local)}` : '',
       `DESCRIPTION:${textoICS(desc)}`,
       'END:VEVENT',
@@ -109,7 +109,7 @@ export function relatorioMesCSV(state, chave, hojeStr) {
   const doMes = state.plantoes.filter((p) => p.data.startsWith(chave)).sort((a, b) => (a.data + (a.inicio || '') < b.data + (b.inicio || '') ? -1 : 1));
   for (const p of doMes) {
     const s = servs.get(p.servicoId) || {};
-    linha(dataBR(p.data), SEMANA_CURTA[diaSemana(p.data)], s.nome || '', s.sigla || '', nomeTipoPagamento(s.tipoPagamento), NOME_PERIODO[p.periodo] || p.periodo,
+    linha(dataBR(p.data), SEMANA_CURTA[diaSemana(p.data)], s.nome || '', s.sigla || '', nomeTipoPagamento(s.tipoPagamento), (NOME_PERIODO[p.periodo] || p.periodo) + (eh6h(p) ? ' 6h' : ''),
       p.inicio || '', p.fim || '', numero(horasDoPlantao(p), 1), NOME_STATUS[p.status] || p.status, p.trocadoCom || '',
       numero(p.valor), numero(liquido(p.valor, s)), p.dataPagamento ? dataBR(p.dataPagamento) : '', p.observacao || '',
       p.calote ? 'Sim' : '', p.calote ? [p.calote.obs, ((state.calotes || []).find((g) => g.id === p.calote.grupoId) || {}).obs].filter(Boolean).join(' · ') : '');

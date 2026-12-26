@@ -560,3 +560,8 @@ html[data-tema="claro"] input[type="date"].entrada, html[data-tema="claro"] inpu
 .marcar-item[hidden] { display: none; }
 .marcar-item input { width: 20px; height: 20px; accent-color: var(--erro); flex: none; }
 .marcar-item .mi-t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* Plantão de 6 horas: meio círculo (metade esquerda = começa no início do período; direita = depois) */
+.bol.meia { width: 4px; height: 8px; border-radius: 8px 0 0 8px; }
+.bol.meia.m2 { border-radius: 0 8px 8px 0; }
+.bol.meia + .bol.meia.m2 { margin-left: -2px; }

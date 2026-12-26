@@ -203,8 +203,17 @@ export function projecao(state, chaveInicial, n, hojeStr, modo = 'bruto') {
 }
 
 // Plantões do mesmo dia e mesmo período (aviso de conflito).
-function cruzam(a, b) {
-  const ia = minutos(a.inicio), ib = minutos(b.inicio);
+// Minuto de início contado a partir da meia-noite do dia do plantão: um plantão da faixa da noite que
+// começa antes do início do dia (ex.: 01:00) acontece na madrugada seguinte.
+export function inicioNoDia(p, ajustes = {}) {
+  const m = minutos(p.inicio || '07:00');
+  if (p.periodo === '24h') return m;
+  const dIni = minutos(horariosPadrao(ajustes).dia.inicio);
+  return faixaDoPlantao(p, ajustes) === 'noite' && m < dIni ? m + 1440 : m;
+}
+
+function cruzam(a, b, ajustes) {
+  const ia = inicioNoDia(a, ajustes), ib = inicioNoDia(b, ajustes);
   const fa = ia + horasDoPlantao(a) * 60, fb = ib + horasDoPlantao(b) * 60;
   return ia < fb && ib < fa;
 }
@@ -215,7 +224,7 @@ export function conflitos(state, p, ajustes) {
     if (o.id === p.id || o.data !== p.data || !contaNoTotal(o)) return false;
     const f = faixaDoPlantao(o, ajustes);
     if (!(f === faixa || f === '24h' || faixa === '24h')) return false;
-    if ((eh6h(p) || eh6h(o)) && p.inicio && o.inicio && f === faixa) return cruzam(p, o);
+    if ((eh6h(p) || eh6h(o)) && p.inicio && o.inicio && f === faixa) return cruzam(p, o, ajustes);
     return true;
   });
 }

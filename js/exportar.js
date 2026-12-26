@@ -1,6 +1,6 @@
 // Exportações: agenda (.ics, para o Google Agenda) e relatório do mês (.csv, para planilha).
 
-import { mapaServicos, contaNoTotal, horasDoPlantao, liquido, resumoMes, STATUS, PERIODOS, contarPlantoes, eh6h } from './calculos.js';
+import { mapaServicos, contaNoTotal, horasDoPlantao, liquido, resumoMes, STATUS, PERIODOS, contarPlantoes, eh6h, inicioNoDia } from './calculos.js';
 import { somaDias, diaSemana, SEMANA_CURTA, dataBR, MESES } from './util.js';
 import { nomeTipoPagamento } from './store.js';
 
@@ -57,8 +57,11 @@ export function gerarICS(state, opcoes = {}) {
     const s = servs.get(p.servicoId) || {};
     const inicio = p.inicio || '07:00';
     const fim = p.fim || '19:00';
+    // Noite de 6 h que começa depois da meia-noite: acontece na madrugada do dia seguinte.
+    const madrugada = eh6h(p) && inicioNoDia(p, state.ajustes) >= 1440;
+    const dataIni = madrugada ? somaDias(p.data, 1) : p.data;
     const passa = p.periodo === '24h' || fim <= inicio;
-    const dataFim = passa ? somaDias(p.data, 1) : p.data;
+    const dataFim = passa ? somaDias(dataIni, 1) : dataIni;
     const local = [s.nome, s.endereco, s.cidade].filter(Boolean).join(', ');
     const desc = [
       `Valor: ${brl(p.valor)}`,
@@ -70,7 +73,7 @@ export function gerarICS(state, opcoes = {}) {
       'BEGIN:VEVENT',
       `UID:${p.id}@app-plantoes`,
       `DTSTAMP:${agora}`,
-      `DTSTART:${dataHora(p.data, inicio)}`,
+      `DTSTART:${dataHora(dataIni, inicio)}`,
       `DTEND:${dataHora(dataFim, fim)}`,
       `SUMMARY:${textoICS(`Plantão ${s.sigla || ''} · ${NOME_PERIODO[p.periodo] || p.periodo}${eh6h(p) ? ' 6h' : ''}`.replace('  ', ' '))}`,
       local ? `LOCATION:${textoICS(local)}` : '',

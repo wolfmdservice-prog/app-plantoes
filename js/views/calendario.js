@@ -1,9 +1,9 @@
 // Tela principal: resumo do mês, calendário com faixas DIA/NOITE e legenda.
 
-import { store, salvarPlantao, servicoPorId, excluirPlantao, tirarPeriodo, unir24h } from '../store.js';
-import { resumoMes, lotes, faixaDoPlantao, contaNoTotal, mapaServicos, contarPlantoes } from '../calculos.js';
+import { store, salvarPlantao, servicoPorId, excluirPlantao, tirarPeriodo, unirNasDatas, textoUniao } from '../store.js';
+import { resumoMes, lotes, faixaDoPlantao, contaNoTotal, mapaServicos, contarPlantoes, eh6h, horarioDoPeriodo } from '../calculos.js';
 import { nomeFeriado } from '../feriados.js';
-import { parseData, ymd, inicioSemana, difDias, diasNoMes, somaDias, somaMesChave, chaveMes, SEMANA_CURTA, MESES, reais, reaisCurto, esc, dataBR } from '../util.js';
+import { parseData, ymd, inicioSemana, difDias, diasNoMes, somaDias, somaMesChave, chaveMes, SEMANA_CURTA, MESES, reais, reaisCurto, esc, dataBR, somaHoras } from '../util.js';
 import { ICONES, CIRCUITO, bolinha, barraInferior, aviso } from '../ui.js';
 
 // Serviço usado no toque longo: o escolhido na faixa LANÇAMENTO RÁPIDO,
@@ -50,9 +50,13 @@ export function blocoResumo(r, titulo, modo = 'bruto') {
   </section>`;
 }
 
+// Cada item: { cor, meia } — meia: 'a' (6 h que começa no início do período, metade esquerda)
+// ou 'b' (6 h que começa depois, metade direita); sem meia, círculo inteiro.
 function bolinhasFaixa(lista) {
   const max = 3;
-  const vis = lista.slice(0, max).map((c) => bolinha(c)).join('');
+  const vis = lista.slice(0, max).map((c) => (c.meia
+    ? `<span class="bol meia${c.meia === 'b' ? ' m2' : ''}" style="color:${esc(c.cor)}"></span>`
+    : bolinha(c.cor))).join('');
   return vis + (lista.length > max ? `<span class="mais">+${lista.length - max}</span>` : '');
 }
 
@@ -89,9 +93,11 @@ export function render(ctx) {
     for (const p of lista) {
       const cor = (servs.get(p.servicoId) || {}).cor || '#8FB8A5';
       const f = faixaDoPlantao(p, st.ajustes);
-      if (f === '24h') { dia.push(cor); noite.push(cor); cor24 = cor24 || cor; }
-      else if (f === 'dia') dia.push(cor);
-      else noite.push(cor);
+      const meia = eh6h(p) ? (p.inicio === horarioDoPeriodo(p.periodo, st.ajustes).inicio ? 'a' : 'b') : null;
+      const item = { cor, meia };
+      if (f === '24h') { dia.push(item); noite.push(item); cor24 = cor24 || cor; }
+      else if (f === 'dia') dia.push(item);
+      else noite.push(item);
     }
     const fer = nomeFeriado(d, st.feriadosExtras);
     const pg = diasPagamento.has(d);
@@ -158,6 +164,7 @@ export function render(ctx) {
         <span><span style="color:var(--rotulo)">${ICONES.sol}</span> DIA</span>
         <span><span style="color:var(--rotulo)">${ICONES.lua}</span> NOITE</span>
         <span><span aria-hidden="true" style="display:inline-block;width:2px;height:11px;background:var(--sec)"></span> 24H</span>
+        <span><span class="bol meia" aria-hidden="true" style="color:var(--sec)"></span> 6H</span>
         <span><span aria-hidden="true" style="font-weight:700;color:var(--verde)">$</span> PAGAMENTO</span>
         <span><span aria-hidden="true" style="color:var(--texto);text-decoration:underline dashed;text-underline-offset:3px">15</span> FERIADO</span>
       </div>
@@ -251,15 +258,22 @@ function lancamentoRapido(data, periodo) {
     return;
   }
   const antes = store.foto();
-  const { p, unido } = store.mudar((stt) => {
-    const novo = salvarPlantao(stt, { servicoId: s.id, data, periodo, ...(seis ? { duracao: 6 } : {}) });
-    const u = seis ? null : unir24h(stt, novo.servicoId, novo.data);
-    return { p: u || novo, unido: !!u };
+  const { p, unidos } = store.mudar((stt) => {
+    let ini6 = null;
+    if (seis) {
+      const comeco = horarioDoPeriodo(periodo, stt.ajustes).inicio;
+      const ocupado = stt.plantoes.some((x) => x.servicoId === s.id && x.data === data && contaNoTotal(x) && eh6h(x) && x.periodo === periodo && x.inicio === comeco);
+      if (ocupado) ini6 = somaHoras(comeco, 6);
+    }
+    const novo = salvarPlantao(stt, { servicoId: s.id, data, periodo, ...(seis ? { duracao: 6 } : {}), ...(ini6 ? { inicio: ini6 } : {}) });
+    const u = unirNasDatas(stt, [{ servicoId: novo.servicoId, data: novo.data }]);
+    return { p: u.length ? u[u.length - 1].p : novo, unidos: u };
   });
+  const unido = unidos.length > 0;
   if (navigator.vibrate) navigator.vibrate(20);
   const quando = dataBR(data).slice(0, 5);
   aviso(unido
-    ? `${s.sigla} dia + noite em ${quando} viraram 24h · ${reaisCurto(p.valor)}`
+    ? `${s.sigla}: ${textoUniao(unidos)} ${reaisCurto(p.valor)}`
     : `${s.sigla} ${periodo === 'dia' ? 'dia' : periodo === '24h' ? '24h' : 'noite'}${seis ? ' 6h' : ''} em ${quando} · ${reaisCurto(p.valor)}`, {
     texto: 'DESFAZER',
     fazer: () => (unido ? store.voltar(antes) : store.mudar((stt) => excluirPlantao(stt, p.id))),

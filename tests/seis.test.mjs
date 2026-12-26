@@ -119,3 +119,47 @@ test('backup antigo é convertido; CSV mostra 6h', () => {
   const csv = relatorioMesCSV(novo, '2026-12', HOJE);
   assert.ok(csv.includes('Dia 6h'));
 });
+
+test('dois de 6 h no mesmo período viram 12 h; com o outro período completo, 24h', async () => {
+  const { unirNasDatas: unir, textoUniao } = await import('../js/store.js');
+  const { st, s } = base();
+  salvarPlantao(st, { servicoId: s.id, data: '2026-12-09', periodo: 'dia', duracao: 6 });
+  salvarPlantao(st, { servicoId: s.id, data: '2026-12-09', periodo: 'dia', duracao: 6, inicio: '13:00' });
+  let r = unir(st, [{ servicoId: s.id, data: '2026-12-09' }]);
+  assert.equal(r.length, 1); assert.equal(r[0].tipo, '12h');
+  const doze = st.plantoes.filter((p) => p.data === '2026-12-09');
+  assert.equal(doze.length, 1);
+  assert.equal(eh6h(doze[0]), false); assert.equal(doze[0].valor, 1000); assert.equal(doze[0].inicio, '07:00'); assert.equal(doze[0].fim, '19:00');
+  assert.ok(textoUniao(r).includes('12 h de dia'));
+  // noite: dois 6 h + o 12 h de dia já existente → 24h
+  salvarPlantao(st, { servicoId: s.id, data: '2026-12-09', periodo: 'noite', duracao: 6 });
+  salvarPlantao(st, { servicoId: s.id, data: '2026-12-09', periodo: 'noite', duracao: 6 });
+  r = unir(st, [{ servicoId: s.id, data: '2026-12-09' }]);
+  assert.equal(r.length, 1); assert.equal(r[0].tipo, '24h'); assert.equal(r[0].ids.length, 3);
+  const fim = st.plantoes.filter((p) => p.data === '2026-12-09');
+  assert.equal(fim.length, 1); assert.equal(fim[0].periodo, '24h'); assert.equal(fim[0].valor, 2200);
+  // serviços diferentes não se juntam; pago e calote também não
+  const s2 = salvarServico(st, { nome: 'Outro', sigla: 'OUT', valores: { dia: 800, noite: 900 }, regra: { tipo: 'diaFixo', dia: 10 }, ajuste: 'manter' });
+  salvarPlantao(st, { servicoId: s.id, data: '2026-12-16', periodo: 'dia', duracao: 6 });
+  salvarPlantao(st, { servicoId: s2.id, data: '2026-12-16', periodo: 'dia', duracao: 6 });
+  salvarPlantao(st, { servicoId: s.id, data: '2026-12-17', periodo: 'dia', duracao: 6 });
+  salvarPlantao(st, { servicoId: s.id, data: '2026-12-17', periodo: 'dia', duracao: 6, status: 'pago' });
+  assert.equal(unir(st, [{ servicoId: s.id, data: '2026-12-16' }, { servicoId: s2.id, data: '2026-12-16' }, { servicoId: s.id, data: '2026-12-17' }]).length, 0);
+  // com a união desligada, nada se junta
+  st.ajustes.unir24h = false;
+  salvarPlantao(st, { servicoId: s.id, data: '2026-12-18', periodo: 'dia', duracao: 6 });
+  salvarPlantao(st, { servicoId: s.id, data: '2026-12-18', periodo: 'dia', duracao: 6 });
+  assert.equal(unir(st, [{ servicoId: s.id, data: '2026-12-18' }]).length, 0);
+});
+
+test('noite de 6 h depois da meia-noite: conflito com o 12 h e agenda no dia seguinte', async () => {
+  const { gerarICS } = await import('../js/exportar.js');
+  const { st, s } = base();
+  salvarPlantao(st, { servicoId: s.id, data: '2026-12-09', periodo: 'noite' });
+  const m = salvarPlantao(st, { servicoId: s.id, data: '2026-12-10', periodo: 'noite', duracao: 6, inicio: '01:00' });
+  assert.equal(m.periodo, 'noite'); assert.equal(m.fim, '07:00');
+  assert.equal(conflitos(st, { id: 'x', data: '2026-12-09', periodo: 'noite', duracao: 6, inicio: '01:00', fim: '07:00' }, st.ajustes).length, 1);
+  const ics = gerarICS(st).texto;
+  assert.ok(ics.includes('DTSTART:20261211T010000'), ics);
+  assert.ok(ics.includes('DTEND:20261211T070000'));
+});

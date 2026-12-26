@@ -194,6 +194,50 @@ export function tirarPeriodo(state, id, faixa) {
   return resto;
 }
 
+// ---------- Dois de 6 h viram 12 h ----------
+// Dois plantões de 6 horas do mesmo serviço, na mesma data e no mesmo período (dia ou noite),
+// viram um plantão de 12 h daquele período. Mesmas regras da união em 24h (pago, calote,
+// SEPARAR e séries fixas ficam de fora). Depois disso a união em 24h pode acontecer.
+export function parSeis(state, servicoId, data, faixa) {
+  const ok = (x) => x.servicoId === servicoId && x.data === data && contaNoTotal(x) && x.status !== 'pago' && !x.naoUnir && !x.calote
+    && eh6h(x) && x.periodo === faixa;
+  const lista = state.plantoes.filter(ok).sort((a, b) => (a.inicio || '').localeCompare(b.inicio || ''));
+  if (lista.length < 2) return null;
+  const [a, b] = lista;
+  if (a.recorrenciaId && b.recorrenciaId) return null;
+  return { a, b };
+}
+
+export function unir6h(state, servicoId, data, faixa) {
+  if (!unir24hLigado(state)) return null;
+  const par = parSeis(state, servicoId, data, faixa);
+  if (!par) return null;
+  const { a, b } = par;
+  virarExcecao(state, a);
+  virarExcecao(state, b);
+  const manual = !!(a.valorManual || b.valorManual);
+  const obs = [a.observacao, b.observacao].map((x) => (x || '').trim()).filter(Boolean);
+  const umDia = (x) => (x.valorManual ? Number(x.valor) || 0 : null);
+  // Valor digitado num dos dois: soma o digitado com o sugerido do outro.
+  const somaManual = manual ? arred([a, b].reduce((t, x) => t + (umDia(x) ?? (Number(x.valor) || 0)), 0)) : null;
+  Object.assign(a, {
+    periodo: faixa,
+    status: a.status === 'realizado' && b.status === 'realizado' ? 'realizado' : 'agendado',
+    valor: somaManual,
+    valorManual: manual,
+    observacao: [...new Set(obs)].join(' · '),
+    trocadoCom: '',
+    recorrenciaId: null,
+    dataOrigem: null,
+    editado: false,
+  });
+  delete a.duracao;
+  preencherPlantao(state, a);
+  a.valorManual = manual;
+  excluirPlantao(state, b.id);
+  return a;
+}
+
 // Une o par da data, se houver. Devolve o plantão de 24h ou null.
 export function unir24h(state, servicoId, data) {
   if (!unir24hLigado(state)) return null;
@@ -232,13 +276,39 @@ export function unirNasDatas(state, alvos) {
     const k = `${a.servicoId}|${a.data}`;
     if (vistos.has(k)) continue;
     vistos.add(k);
+    // Primeiro, dois de 6 h no mesmo período viram 12 h; depois, dia + noite viram 24h.
+    const ids6 = [];
+    for (const faixa of ['dia', 'noite']) {
+      const p6 = parSeis(state, a.servicoId, a.data, faixa);
+      if (!p6) continue;
+      const ids = [p6.a.id, p6.b.id];
+      const p = unir6h(state, a.servicoId, a.data, faixa);
+      if (p) { unidos.push({ p, ids, tipo: '12h' }); ids6.push(...ids); }
+    }
     const par = parDiaNoite(state, a.servicoId, a.data);
     if (!par) continue;
-    const ids = [par.dia.id, par.noite.id];
+    const ids = [...new Set([...ids6, par.dia.id, par.noite.id])];
     const p = unir24h(state, a.servicoId, a.data);
-    if (p) unidos.push({ p, ids });
+    if (p) {
+      // Um 12 h que saiu de dois de 6 h e entrou num 24h: fica só o 24h no aviso.
+      for (let i = unidos.length - 1; i >= 0; i--) if (unidos[i].tipo === '12h' && unidos[i].p.data === a.data && unidos[i].p.servicoId === a.servicoId) unidos.splice(i, 1);
+      unidos.push({ p, ids, tipo: '24h' });
+    }
   }
   return unidos;
+}
+
+// Texto curto do que foi unido, para os avisos.
+export function textoUniao(unidos) {
+  const n24 = unidos.filter((u) => u.tipo !== '12h');
+  const n12 = unidos.filter((u) => u.tipo === '12h');
+  const partes = [];
+  const dd = (u) => u.p.data.split('-').reverse().slice(0, 2).join('/');
+  if (n24.length === 1) partes.push(`Dia + noite em ${dd(n24[0])} viraram 24h.`);
+  else if (n24.length > 1) partes.push(`${n24.length} dias com dia + noite viraram 24h.`);
+  if (n12.length === 1) partes.push(`Dois de 6 h em ${dd(n12[0])} viraram um plantão de 12 h ${n12[0].p.periodo === 'dia' ? 'de dia' : 'de noite'}.`);
+  else if (n12.length > 1) partes.push(`${n12.length} pares de plantões de 6 h viraram plantões de 12 h.`);
+  return partes.join(' ');
 }
 
 // Marca plantões para não se unirem de novo (depois de SEPARAR).
@@ -621,17 +691,20 @@ export function migrar(st) {
 
 // Versão 2: plantão personalizado de exatamente 6 horas vira plantão de 6 horas do período
 // em que começa, com o mesmo horário. Os não pagos sem valor digitado passam a valer metade do 12 h.
-export function converter6h(st) {
+// Quando o plantão de 6 horas entrou no app (UTC). Usado para converter dados de aparelhos antigos.
+export const CORTE_6H = Date.UTC(2026, 11, 26, 0, 30);
+
+export function converter6h(st, filtro = null) {
   let n = 0;
   const ajustes = st.ajustes || {};
   const seis = (o) => o && o.periodo === 'pers' && o.inicio && o.fim && duracaoHoras(o.inicio, o.fim) === 6;
   for (const rec of st.recorrencias || []) {
-    if (!seis(rec)) continue;
+    if (!seis(rec) || (filtro && !filtro(rec, 'recorrencias'))) continue;
     rec.periodo = faixaDoPlantao({ periodo: 'pers', inicio: rec.inicio }, ajustes);
     rec.duracao = 6;
   }
   for (const p of st.plantoes || []) {
-    if (!seis(p)) continue;
+    if (!seis(p) || (filtro && !filtro(p, 'plantoes'))) continue;
     p.periodo = faixaDoPlantao({ periodo: 'pers', inicio: p.inicio }, ajustes);
     p.duracao = 6;
     if (!p.valorManual && p.status !== 'pago') {
@@ -705,7 +778,7 @@ function ler() {
     const st = JSON.parse(txt);
     const base = estadoVazio();
     const cru = { ...base, ...st, ajustes: { ...base.ajustes, ...(st.ajustes || {}) } };
-    const antes = (Number(cru.versao) || 1) < VERSAO_DADOS ? unidades(cru) : null;
+    const antes = (Number(cru.versao) || 1) < VERSAO_DADOS;
     return { st: migrar(cru), antes };
   } catch (e) {
     return null;
@@ -742,10 +815,11 @@ export const store = {
     }
     // Sem registro anterior, o que já está no aparelho conta como alterado no momento 0.
     this.meta = lerMeta() || metaVazia();
-    this.antes = (lido && lido.antes) || unidades(this.state);
-    // Uma conversão de versão (ex.: plantões de 6 h) entra como alteração deste aparelho.
-    const converteu = !!(lido && lido.antes);
-    if ((this.state.iniciado && gerarOcorrencias(this.state)) || converteu) this.gravar();
+    // A conversão de versão dá o mesmo resultado em todo aparelho, então não ganha carimbo novo:
+    // assim não passa por cima de uma edição mais nova feita em outro aparelho.
+    this.antes = unidades(this.state);
+    if (lido && lido.antes) this.gravar(false);
+    if (this.state.iniciado && gerarOcorrencias(this.state)) this.gravar();
     return this.state;
   },
 
@@ -774,6 +848,9 @@ export const store = {
   aplicarDocumento(doc) {
     const base = estadoVazio();
     const st = migrar(montar(doc, base, this.state));
+    // Personalizado de 6 h gravado antes do plantão de 6 h existir (por um aparelho com a versão
+    // antiga) vira plantão de 6 h aqui também, sem carimbo. Os criados depois ficam como estão.
+    converter6h(st, (o, col) => ((doc[`c:${col}:${o.id}`] || {}).t || 0) < CORTE_6H);
     this.state = st;
     this.meta = metaDoDocumento(doc);
     this.antes = unidades(st);

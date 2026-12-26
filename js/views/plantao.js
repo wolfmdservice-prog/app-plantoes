@@ -3,7 +3,7 @@
 
 import {
   store, salvarPlantao, servicoPorId, duplicarPlantao, criarRecorrencia, editarSerie, excluirSerie, excluirPlantao,
-  unirNasDatas, marcarSeparados, alvosDoServico, unir24hLigado, podeCalote, marcarCalote, tirarCalote,
+  unirNasDatas, textoUniao, marcarSeparados, alvosDoServico, unir24hLigado, podeCalote, marcarCalote, tirarCalote,
 } from '../store.js';
 import { valorSugerido, horarioDoPeriodo, conflitos, horasDoPlantao, PERIODOS, STATUS, mapaServicos, eh6h, faixaDoPlantao } from '../calculos.js';
 import { dataPagamento, descreverRegra } from '../regras.js';
@@ -185,7 +185,9 @@ export function render(ctx) {
         <span class="peq sec">${Number(h.toFixed(1)).toLocaleString('pt-BR')} h${seisF() ? ' · metade do valor de 12 h · não vira 24h' : ''}${(f.periodo === 'noite' && f.fim <= f.inicio) || (f.periodo === 'pers' && f.fim <= f.inicio) ? ' · passa da meia-noite e conta no dia em que começa' : ''}</span>
       </div>
 
-      ${parceiro ? `<div class="aviso" data-uniao>Já tem ${esc((s || {}).sigla || '')} ${parceiro.periodo === 'dia' ? 'de dia' : 'à noite'} nesse dia. Ao salvar, os dois viram um plantão de 24h.</div>` : ''}
+      ${parceiro ? `<div class="aviso" data-uniao>${parceiro.seis
+        ? `Já tem ${esc((s || {}).sigla || '')} de 6 h ${parceiro.periodo === 'dia' ? 'de dia' : 'à noite'} nesse dia. Ao salvar, os dois viram um plantão de 12 h${parceiro.completa ? `, que se junta com o plantão ${parceiro.periodo === 'dia' ? 'da noite' : 'do dia'} e vira 24h` : ''}.`
+        : `Já tem ${esc((s || {}).sigla || '')} ${parceiro.periodo === 'dia' ? 'de dia' : 'à noite'} nesse dia. Ao salvar, os dois viram um plantão de 24h.`}</div>` : ''}
       ${conf.length ? `<div class="aviso amarelo">Atenção: já existe ${conf.map((c) => `${esc((mapa.get(c.servicoId) || {}).sigla || '?')} ${esc(c.inicio)}–${esc(c.fim)}`).join(', ')} nesse dia e período.</div>` : ''}
 
       <div class="campo"><label for="f-valor">VALOR</label>
@@ -386,13 +388,24 @@ function dadosRec() {
 function vaiUnir(st) {
   if (!unir24hLigado(st) || f.repetir) return null;
   if (f.periodo !== 'dia' && f.periodo !== 'noite') return null;
-  if (seisF()) return null;
   if (f.status === 'cancelado' || f.status === 'trocado' || f.status === 'pago') return null;
+  if (seisF()) {
+    const atual6 = f.id ? st.plantoes.find((p) => p.id === f.id) : null;
+    if (atual6 && atual6.naoUnir && f.data === f.dataOriginal) return null;
+    const x = st.plantoes.find((o) => o.id !== f.id && o.servicoId === f.servicoId && o.data === f.data && eh6h(o) && o.periodo === f.periodo
+      && o.status !== 'cancelado' && o.status !== 'trocado' && o.status !== 'pago' && !o.naoUnir && !o.calote
+      && !(o.recorrenciaId && f.recorrenciaId));
+    if (!x) return null;
+    const outra = f.periodo === 'dia' ? 'noite' : 'dia';
+    const completa = st.plantoes.some((o) => o.id !== f.id && o.servicoId === f.servicoId && o.data === f.data && o.periodo === outra && !eh6h(o)
+      && o.status !== 'cancelado' && o.status !== 'trocado' && o.status !== 'pago' && !o.naoUnir && !o.calote);
+    return { ...x, seis: true, completa };
+  }
   const atual = f.id ? st.plantoes.find((p) => p.id === f.id) : null;
   if (atual && atual.naoUnir && f.data === f.dataOriginal) return null;
   const outro = f.periodo === 'dia' ? 'noite' : 'dia';
   return st.plantoes.find((x) => x.id !== f.id && x.servicoId === f.servicoId && x.data === f.data && x.periodo === outro
-    && x.status !== 'cancelado' && x.status !== 'trocado' && x.status !== 'pago' && !x.naoUnir && !eh6h(x)
+    && x.status !== 'cancelado' && x.status !== 'trocado' && x.status !== 'pago' && !x.naoUnir && !x.calote && !eh6h(x)
     && !(x.recorrenciaId && f.recorrenciaId)) || null;
 }
 
@@ -410,9 +423,7 @@ function mudarEUnir(fn, alvos) {
 
 function avisoComUniao(texto, unidos, meio) {
   if (!unidos.length) return aviso(texto);
-  const extra = unidos.length === 1
-    ? `Dia + noite em ${dataBR(unidos[0].p.data).slice(0, 5)} viraram 24h.`
-    : `${unidos.length} dias com dia + noite viraram 24h.`;
+  const extra = textoUniao(unidos);
   const ids = unidos.flatMap((u) => u.ids);
   aviso(`${texto} ${extra}`, {
     texto: 'SEPARAR',

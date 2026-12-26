@@ -565,3 +565,7 @@ html[data-tema="claro"] input[type="date"].entrada, html[data-tema="claro"] inpu
 .bol.meia { width: 4px; height: 8px; border-radius: 8px 0 0 8px; }
 .bol.meia.m2 { border-radius: 0 8px 8px 0; }
 .bol.meia + .bol.meia.m2 { margin-left: -2px; }
+
+/* Serviço escondido no calendário */
+.serv-chip[aria-pressed="false"] b, .serv-chip[aria-pressed="false"] span.sec { text-decoration: line-through; }
+.oculto-aviso { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 16px 8px; }

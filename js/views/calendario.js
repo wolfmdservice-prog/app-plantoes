@@ -122,12 +122,19 @@ export function render(ctx) {
       ${bolinha(s.cor)}<b>${esc(s.sigla || '?')}</b><span class="sec">${esc(s.nome)}</span></button>`).join('');
 
   const sr = servicoRapido(st);
+  const contaSigla = new Map();
+  for (const s of ativos) contaSigla.set(s.sigla || '?', (contaSigla.get(s.sigla || '?') || 0) + 1);
+  const nomeChip = (s) => (contaSigla.get(s.sigla || '?') > 1 ? `<span class="sec">${esc(s.nome)}</span>` : '');
+  const ocultosAtivos = ativos.filter((s) => ocultos.has(s.id));
+  const avisoOculto = ocultosAtivos.length ? `<div class="aviso amarelo oculto-aviso">
+      <span>Escondido no calendário: ${ocultosAtivos.map((s) => esc(s.nome)).join(', ')}. Os plantões continuam salvos.</span>
+      <button type="button" class="btn sec2 peq" data-mostrar-todos>MOSTRAR</button></div>` : '';
   const rp = ['faixa', 'faixa6', '24h'].includes(st.ajustes.rapidoPeriodo) ? st.ajustes.rapidoPeriodo : 'faixa';
   const p24 = rp === '24h';
   const rapido = sr ? `<section class="rapido${modoExcluir ? ' excluindo' : ''}" aria-label="Lançamento rápido">
       <span class="rotulo">${modoExcluir ? 'TOQUE LONGO EXCLUI' : 'TOQUE LONGO LANÇA'}</span>
       <div class="servs" role="radiogroup" aria-label="O que o toque longo faz">${ativos.map((s) => `<button type="button" class="serv-chip" role="radio" data-rapido="${esc(s.id)}" aria-checked="${!modoExcluir && s.id === sr.id}">
-        ${bolinha(s.cor)}<b>${esc(s.sigla || '?')}</b></button>`).join('')}<button type="button" class="serv-chip chip-excluir" role="radio" data-rapido-excluir aria-checked="${modoExcluir}">${ICONES.lixo}<b>EXCLUIR</b></button></div>
+        ${bolinha(s.cor)}<b>${esc(s.sigla || '?')}</b>${nomeChip(s)}${ocultos.has(s.id) ? '<span class="sec">(escondido)</span>' : ''}</button>`).join('')}<button type="button" class="serv-chip chip-excluir" role="radio" data-rapido-excluir aria-checked="${modoExcluir}">${ICONES.lixo}<b>EXCLUIR</b></button></div>
       ${modoExcluir ? `<span class="peq sec">Segure a faixa de dia ou de noite para excluir só aquele período; num 24h, o outro período continua. Plantão pago não sai por aqui. Toque num serviço para voltar a lançar.</span>` : `<div class="seg" role="radiogroup" aria-label="Período do lançamento rápido">
         <button type="button" role="radio" aria-checked="${rp === 'faixa'}" data-rapido-periodo="faixa">${ICONES.sol}${ICONES.lua} 12H</button>
         <button type="button" role="radio" aria-checked="${rp === 'faixa6'}" data-rapido-periodo="faixa6">${ICONES.sol}${ICONES.lua} 6H</button>
@@ -153,6 +160,7 @@ export function render(ctx) {
     </div>
     ${st.exemplo ? `<div class="dica" style="padding-top:0;padding-bottom:8px">Você está vendo dados de exemplo. Para começar do zero, vá em Ajustes.</div>` : ''}
     ${blocoResumo(r, `A RECEBER EM ${MESES[m - 1].toUpperCase()}`)}
+    ${avisoOculto}
     <section class="cal" aria-label="Calendário de ${MESES[m - 1]} de ${y}">
       <div class="semana" aria-hidden="true">${cab.join('')}</div>
       <div class="grade">${celulas.join('')}</div>
@@ -169,7 +177,7 @@ export function render(ctx) {
         <span><span aria-hidden="true" style="color:var(--texto);text-decoration:underline dashed;text-underline-offset:3px">15</span> FERIADO</span>
       </div>
     </section>
-    <p class="dica">Toque num dia para ver os plantões. Segure a faixa de dia ou de noite para lançar um plantão rápido; o que ele lança você escolhe logo abaixo do calendário.</p>
+    <p class="dica">Toque num dia para ver os plantões. Segure a faixa de dia ou de noite para lançar um plantão rápido; o que ele lança você escolhe logo abaixo do calendário. Na legenda, tocar num serviço esconde ou mostra os plantões dele no calendário.</p>
     ${barraInferior('calendario', `#novo-${diaNovo}`)}
   </div>`;
 }
@@ -179,7 +187,10 @@ export function ligar(raiz, ctx) {
 
   raiz.querySelectorAll('[data-rapido]').forEach((b) => b.addEventListener('click', () => {
     modoExcluir = false;
-    store.mudar((st) => { st.ajustes.rapidoServico = b.dataset.rapido; });
+    store.mudar((st) => {
+      st.ajustes.rapidoServico = b.dataset.rapido;
+      st.ajustes.ocultos = (st.ajustes.ocultos || []).filter((id) => id !== b.dataset.rapido);
+    });
   }));
   const bx = raiz.querySelector('[data-rapido-excluir]');
   if (bx) bx.addEventListener('click', () => {
@@ -189,6 +200,9 @@ export function ligar(raiz, ctx) {
   raiz.querySelectorAll('[data-rapido-periodo]').forEach((b) => b.addEventListener('click', () => {
     store.mudar((st) => { st.ajustes.rapidoPeriodo = b.dataset.rapidoPeriodo; });
   }));
+
+  const mt = raiz.querySelector('[data-mostrar-todos]');
+  if (mt) mt.addEventListener('click', () => store.mudar((st) => { st.ajustes.ocultos = []; }));
 
   raiz.querySelectorAll('[data-alternar]').forEach((b) => b.addEventListener('click', () => {
     const id = b.dataset.alternar;
@@ -265,6 +279,7 @@ function lancamentoRapido(data, periodo) {
       const ocupado = stt.plantoes.some((x) => x.servicoId === s.id && x.data === data && contaNoTotal(x) && eh6h(x) && x.periodo === periodo && x.inicio === comeco);
       if (ocupado) ini6 = somaHoras(comeco, 6);
     }
+    if ((stt.ajustes.ocultos || []).includes(s.id)) stt.ajustes.ocultos = stt.ajustes.ocultos.filter((id) => id !== s.id);
     const novo = salvarPlantao(stt, { servicoId: s.id, data, periodo, ...(seis ? { duracao: 6 } : {}), ...(ini6 ? { inicio: ini6 } : {}) });
     const u = unirNasDatas(stt, [{ servicoId: novo.servicoId, data: novo.data }]);
     return { p: u.length ? u[u.length - 1].p : novo, unidos: u };
